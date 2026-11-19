@@ -1,42 +1,88 @@
 # VC Investment Intelligence
 
-An internal investment intelligence system for a pre-seed VC fund, built on self-hosted Twenty with independent TypeScript packages.
+Boldcap's internal investment intelligence system, extending the existing Twenty Cloud workspace at [boldcap.twenty.com](https://boldcap.twenty.com). People are first-class records; a company or investment opportunity is optional.
 
-The system will preserve what the fund learned, who held each view, why a deal progressed or was passed, and what new evidence could change a decision. Partners retain authority over investment decisions and policy changes.
+The goal is to connect founder discovery, source-backed research, fund assessment, partner decisions, institutional memory, and monitoring. Models propose; partners decide.
 
-## Status
+## Current implementation
 
-Planning and repository setup. No application code or runtime has been installed.
+- `apps/investment-decisions`: the deployable Twenty app. Person statuses (New, Meeting, Watching, Pass), GitHub and X fields alongside native LinkedIn, a status board, and attributed Person/deal decisions with required rationale and history.
+- `packages/domain`: SDK-independent decision logic and shared TypeScript contracts for subjects, evidence, thesis/assessments, feedback, and job execution. The new contracts do not create storage or implement those future capabilities.
+- `packages/research`: standalone batch person enrichment using Parallel, with citations, confidence, and automatic field selection rules.
+- `apps/twenty`: a partial pull of the workspace's pre-existing Custom app. It is a reference baseline, excluded from the root workspaces and deployment commands. **Do not apply it.**
 
-The first product deliverable is a Twenty-native deal and decision ledger. A feasibility test must first confirm that the selected Twenty release supports the required extensions, permissions, and execution limits.
+Memory extraction/retrieval, thesis scoring, feedback processing, monitoring, and sourcing are not implemented yet. Native status/stage edits can bypass the decision form; validation rules remain deferred. Decision history has application protections, not an independently immutable audit store.
 
-## Architecture
+Manually verified on 18 November 2026: Person and Deal saves, actor/time/rationale readback, retry without duplicate decisions, and a complete browser save. The browser check caught and resolved sandbox incompatibilities in the decision picker and UUID generation. This verifies the signed-in user's flow; broader role isolation and scheduled/long-running execution remain unverified.
 
-- Twenty provides CRM records, the main UI, permissions, and workflow triggers.
-- A custom Twenty App adds investor forms, record panels, and adapters.
-- Independent TypeScript packages contain memory, research, thesis, scoring, feedback, and learning logic.
-- Twenty custom objects provide initial persistence through supported APIs.
-- Claude and external data sources use replaceable interfaces.
+## Development setup
 
-Create packages and infrastructure only as an approved capability needs them. Runtime versions and the workspace manager will be selected during the feasibility work.
+Use Node **26.8.1**, Corepack, and Yarn **4.18.1**. The CLI, Twenty SDK, client SDK, and UI are pinned to **2.59.0**. With Node installed through your version manager:
 
-## Delivery order
+```sh
+nvm use
+corepack enable
+yarn install --immutable
+```
 
-0. Verify Twenty extension feasibility.
-1. Build the deal CRM and decision ledger.
-2. Add institutional memory ingestion and retrieval.
-3. Add versioned thesis configuration and explainable scoring.
-4. Add partner feedback and evaluated learning.
-5. Add founder and company research.
-6. Add monitoring and reconsideration.
-7. Add discovery and sourcing learning.
-8. Complete the investment workspace.
+For fnm, use `fnm use` in place of `nvm use`. All commands below run from the repository root. There is one root lockfile; `@boldcap/domain` is linked using `workspace:*`, so domain edits are used directly without reinstalling a copied package.
 
-Each capability must work independently and pass its acceptance checks before the next starts. Present each implementation action for approval before making changes.
+```sh
+yarn typecheck
+yarn lint
+yarn build
+yarn check
+```
 
-## Project documents
+`check` runs type checking, lint, and the actual Twenty app build. No tests or test tooling are maintained.
 
-- [Architecture and implementation plan](vc_investment_intelligence_plan.md): product scope, data model, delivery stages, and acceptance criteria.
-- [Agent instructions](AGENTS.md): rules for automated work in this repository.
-- [Contribution guide](CONTRIBUTING.md): approval, implementation, and verification process.
+Twenty 2.59 requires an app-local lockfile. The root CLI wrapper temporarily copies the canonical root lockfile into the app and removes it when the command exits; it is not a second dependency resolution. Use the root build/plan/deploy commands rather than invoking those CLI operations directly inside the app. If a hard interruption leaves the derived file behind, remove `apps/investment-decisions/yarn.lock` before the next operation.
+
+The app limits dependency hoisting to its workspace because Twenty's client generator expects `twenty-client-sdk` in the app's own `node_modules`.
+
+For an explicitly approved manual API check, `yarn decision:exec --payload @payload.json --json` invokes the deployed decision function as the signed-in user. This is a write operation: use clearly labelled synthetic subjects, never a real founder as verification.
+
+## Workspace access and deployment
+
+Authenticate locally when needed:
+
+```sh
+yarn twenty auth login --url https://boldcap.twenty.com --name boldcap --use
+yarn twenty auth status --remote boldcap
+yarn plan
+yarn deploy
+```
+
+`plan` builds and previews remote metadata changes without applying them. `deploy` runs `check`, then applies only `apps/investment-decisions` to the `boldcap` remote. Both preserve remote entities with `--no-prune`; deletion auto-approval is not enabled. Review the plan before deployment. These root commands deliberately reject app path and remote overrides.
+
+Twenty CLI credentials remain in its local configuration. Do not copy tokens into the repository or front components. The decision flow requires no external-source credentials.
+
+## Person enrichment
+
+Call `enrichPeople` from `@boldcap/research` on the server and supply `PARALLEL_API_KEY` through server-side configuration. Each row can use any combination of name, LinkedIn URL, X or GitHub handle or profile URL, personal website, and company as an identity hint. Use `handle` when the platform is unknown. The function returns one result per input in the same order, with identity status, findings, conflicts, and available citations and confidence.
+
+### Run enrichment from Twenty
+
+Set **Parallel API key** in **Settings → Apps → Investment Decisions → Variables** in the Boldcap workspace. Open a Person, choose **Enrich Person**, and start research. The background job saves one entry to the Person’s native **Notes** tab, then fills eligible profile fields. Reopen the action to see the outcome. Reopening an older, saved result also queues writeback using the research previously retained for that result.
+
+For batch submission, run the commands below from the repo root with a signed-in `boldcap` CLI remote. Replace `PERSON_UUID` with the ID from a Twenty Person record URL.
+
+```sh
+yarn enrichment --payload '{"action":"queue","personIds":["PERSON_UUID"]}' --json
+yarn enrichment --payload '{"action":"status","personIds":["PERSON_UUID"]}' --json
+```
+
+Queue and status accept up to 20 Person IDs. The job starts on demand and checks Parallel in the background about once a minute for up to 15 minutes. It records the attempt before submitting, so an uncertain submission or a failed run cannot automatically resubmit the person. A blank Personal Website has no effect on retry eligibility.
+
+Writeback requires a high-confidence identity match and a high-confidence, cited, undisputed value for each blank field. Eligible fields are `name`, `jobTitle`, `linkedInUrl`, `x`, `github`, and `websiteUrl`. Existing values are preserved. The app moves the Person to **Enriched** when it fills a field. The note records identity status, conflicts, additional findings, and source links and confidence where available. Ambiguous or unresolved results save a note only. The status response includes `noteId` and `filledFields` when writeback completes.
+
+## Delivery direction
+
+Go wide before deep: establish a simple connected founder → evidence → assessment → partner decision → retained feedback → revisit workflow, then deepen individual capabilities. Approve each concrete implementation scope before changes. Add infrastructure, packages, and persistent objects only when a working capability requires them.
+
+Meeting forms remain deferred in [TODOS.md](TODOS.md). Fund thesis criteria and provider configuration must be supplied before their respective integrations; the repository does not assume either.
+
+- [Architecture and implementation plan](vc_investment_intelligence_plan.md)
+- [Agent instructions](AGENTS.md)
+- [Contribution guide](CONTRIBUTING.md)
 - [License](LICENSE): proprietary; all rights reserved.

@@ -3,7 +3,7 @@
 ## Approval and scope
 
 - Read `README.md`, `CONTRIBUTING.md`, and the relevant sections of `vc_investment_intelligence_plan.md` before work.
-- Implement one working capability at a time, in the plan's delivery order.
+- Follow the user's breadth-first direction: establish a simple connected workflow before deepening individual features. Implement one approved scope at a time, using the plan's capability breakdown.
 - Before each implementation action, present its scope, expected result, and verification method. Wait for the user's approval before making changes.
 - Complete the approved action and its necessary checks. Report the result, then present the next action for approval.
 - An approval covers only the stated scope. Do not start later stages or add unrelated infrastructure.
@@ -15,6 +15,7 @@
 - Keep Twenty SDK imports and record mappings in the Twenty App and adapters.
 - Keep reusable domain logic in independent TypeScript packages with explicit inputs and dependencies.
 - Use supported Twenty APIs. Do not write directly to undocumented Twenty tables.
+- Use root Yarn workspace commands. `apps/investment-decisions` is deployable; `apps/twenty` is a partial imported baseline and must not be applied. Preserve `--no-prune` on metadata plans and deployments.
 - Add packages and data objects only when the current capability requires them.
 - Verify the selected Twenty release, SDK compatibility, workspace bundling, and runtime limits before relying on them.
 - Add separate storage, workers, or UI only for a measured requirement that the supported Twenty extension cannot meet.
@@ -30,6 +31,7 @@
 
 ## Verification and secrets
 
+- Do not write or add tests. Remove tests introduced during this work. Verify changes with type checking, lint, builds, and manual inspection as appropriate.
 - Run checks appropriate to the approved change and state any verification limits.
 - Use synthetic or redacted fixtures until access to confidential material is approved.
 - Keep credentials in server-side configuration. Do not include them in source, browser components, logs, prompts, or commits.

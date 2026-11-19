@@ -1,0 +1,55 @@
+import { defineField, FieldType } from 'twenty-sdk/define';
+
+export default defineField({
+  universalIdentifier: '06335a10-ecdc-40f9-8b12-e5adf724e0d1',
+  type: FieldType.SELECT,
+  name: 'sourcingChannel',
+  label: 'Sourcing channel',
+  icon: 'IconRoute',
+  options: [
+    {
+      id: 'e263e93e-fb7e-48fe-8fbc-3db672b9bf6f',
+      value: 'REFERRAL',
+      label: 'Referral',
+      position: 0,
+      color: 'gray',
+    },
+    {
+      id: '4692c41a-94ea-4ea7-bfca-f70f2164fb5b',
+      value: 'INBOUND',
+      label: 'Inbound',
+      position: 1,
+      color: 'gray',
+    },
+    {
+      id: '66d3ae37-ced7-40ee-88c9-97ca20bbad8a',
+      value: 'OUTBOUND',
+      label: 'Outbound',
+      position: 2,
+      color: 'gray',
+    },
+    {
+      id: '67a9a412-90f0-420a-ac73-2ea17a1c8a4f',
+      value: 'EVENT',
+      label: 'Event',
+      position: 3,
+      color: 'gray',
+    },
+    {
+      id: 'fe5e51ed-cbb5-4f2b-8084-282e5cabf663',
+      value: 'OTHER',
+      label: 'Other',
+      position: 4,
+      color: 'gray',
+    },
+  ],
+  defaultValue: null,
+  isUIEditable: true,
+  isNullable: true,
+  isUnique: false,
+  isSearchable: false,
+  isAuditLogged: true,
+  isLabelSyncedWithName: false,
+  objectUniversalIdentifier: '20202020-9549-49dd-b2b2-883999db8938',
+  universalSettings: null,
+});

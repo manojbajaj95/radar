@@ -3,23 +3,25 @@
 > **Architecture and implementation plan**  
 > Updated: 18 November 2026 · Status: architecture direction agreed; runtime constraints and fund-specific rules still to validate
 
+**Current implementation and delivery amendments (18 November 2026):** Reuse the existing Twenty Cloud workspace at `boldcap.twenty.com`; do not provision a self-hosted instance. The user has directed **breadth before depth**: establish a simple connected workflow across the capabilities below, then deepen each area through approved scopes. The numbered stages remain a capability/dependency reference. Do not write tests or add test tooling; use type checking, lint, builds, and manual checks. Meeting forms are deferred in `TODOS.md`, and validation rules remain deferred. `README.md` describes the actual implementation and root setup commands; the full model below is the target architecture, not a claim that all capabilities exist.
+
 ## 1. Product objective and agreed decisions
 
 Build an **internal, AI-native deal-sourcing, research, investment-decision and institutional-learning platform for a pre-seed VC fund**. Its fundamental competitive advantage is not a large list of startups. It is a persistent understanding of **what the fund learned, what partners believed, why a deal progressed or was passed, what would change the decision, and how new evidence and feedback should affect future rankings**.
 
 **End-state question:** *“Who should we talk to now, why, what did we previously learn about this founder/company or similar deals, and what changed?”*
 
-**Implementation philosophy:** Ship **one complete, independently working capability at a time**. This is not a broad MVP containing partially implemented modules.
+**Implementation philosophy:** Establish a **simple connected first pass across capabilities**, then deepen each area. Implement and verify one approved scope at a time; do not present empty modules or contracts as working product capabilities.
 
 ### Finalized architectural choices
 
 | Area | Agreed approach | Why |
 |---|---|---|
-| CRM | **Self-hosted Twenty** | Reuse companies, people, opportunities, Kanban, notes, permissions, records and standard workflows |
+| CRM | **Existing Twenty Cloud workspace** | Reuse `boldcap.twenty.com`, including companies, people, opportunities, Kanban, notes, permissions and workflows |
 | Primary UI | **Twenty UI + Twenty Apps custom React components** | No duplicated Next.js CRM frontend; add specialized investor views only where needed |
 | App/backend runtime | **Twenty Logic Functions, native workflows, cron and record-event triggers** | Reuse scheduling, event handling, application APIs and operational execution |
 | Language | **TypeScript end to end** | Shared types and libraries; no Python/FastAPI requirement |
-| Proprietary logic | **Independent TypeScript packages, imported into Twenty adapters** | Logic remains portable to CLI, tests, other runtimes and services |
+| Proprietary logic | **Independent TypeScript packages, imported into Twenty adapters** | Logic remains portable to CLI, other runtimes and services |
 | Persistence | **Twenty custom objects first**, with clear ownership and audit rules | Minimize infrastructure; introduce a separate first-party store only if invariants or scale demand it |
 | LLM | Claude API behind a provider interface | Research/extraction/reasoning, but not the final authority over investment decisions |
 | External data | GitHub, arXiv, OpenAlex, public web, registries; Harmonic/Evertrace as **optional replaceable adapters** | Avoid data-vendor lock-in |
@@ -125,10 +127,6 @@ vc-intelligence/
 │   ├── monitoring/                      # change detection and revisit conditions
 │   ├── sources/                         # GitHub, arXiv, web, optional vendors
 │   └── ports/                           # storage, LLM, clock, fetch, events
-├── tests/
-│   ├── fixtures/                        # synthetic + redacted historical deals
-│   ├── integration/                     # real Twenty test workspace
-│   └── evaluation/                      # held-out historical fund cases
 └── docs/
     ├── schemas.md
     ├── thesis-rubric.md
@@ -144,7 +142,7 @@ Twenty adapter         ──implements──> @vc/ports
 @vc/domain, @vc/scoring, @vc/learning  -X->  twenty-sdk
 ```
 
-Business packages must accept explicit inputs/dependencies, return typed results, and have deterministic unit tests. Avoid reading global environment variables or making network requests deep inside core scoring or learning functions.
+Business packages must accept explicit inputs/dependencies and return typed results. Verify with type checking, lint, builds, and manual checks; do not add tests. Avoid reading global environment variables or making network requests deep inside core scoring or learning functions.
 
 Example of the intended boundary (illustrative business API, not a copied Twenty SDK signature):
 
@@ -232,7 +230,7 @@ For confidential data, define record- and field-level visibility for meetings, p
 
 ## 5. Independently working implementation sequence
 
-Each step has a standalone use case, entrypoints, persistence and a pass/fail acceptance test. No step requires the full system to exist.
+Each capability has a standalone use case, entrypoints, persistence and manual acceptance checks. Connect simple versions before deepening individual areas; no capability requires the full system to exist.
 
 | Order | Capability | Production-useful output |
 |---|---|---|
@@ -248,7 +246,7 @@ Each step has a standalone use case, entrypoints, persistence and a pass/fail ac
 
 ### Step 0 — Technical feasibility spike (required before committing to native-only execution)
 
-1. Deploy a pinned self-hosted Twenty release with working authentication, DB backups and an isolated test workspace.
+1. Reuse the existing Twenty Cloud workspace with working authentication. Verify the workspace's extension compatibility and use clearly labelled synthetic records for manual checks; do not provision a self-hosted instance.
 2. Define one custom object (`InvestmentDecision`) and a field on `Opportunity` using supported Twenty metadata/app APIs.
 3. Implement one Twenty logic function that imports a *local workspace TypeScript package* and writes a record through the supported Twenty client.
 4. Wire a cron trigger and a record-event or workflow trigger to the same reusable function; prove retries/idempotency and error visibility.
@@ -256,7 +254,7 @@ Each step has a standalone use case, entrypoints, persistence and a pass/fail ac
 6. Test deploy/restart/upgrade, function timeout and dependency bundling with a simulated long-running research job.
 7. Verify role permissions and whether the custom history records can be made operationally immutable.
 
-**Definition of done:** A partner can add a decision from a Twenty record page; a native trigger invokes portable TS logic and persists the result; the next read retrieves it; integration tests pass. Record hard limitations in an architecture decision record.
+**Definition of done:** A partner can add a decision from a Twenty record page; a native trigger invokes portable TS logic and persists the result; the next read retrieves it; type checking, lint, build, and manual checks pass. Record hard limitations when found.
 
 **Fallback rule:** If Twenty cannot reliably run a *bounded* task, retain Twenty as cron/orchestrator and extract only that task to a separate TS worker. Do not move the rest by default.
 
@@ -520,7 +518,7 @@ Historical evaluation must use evidence available at the historical date and avo
 
 - Exact fund stage, sector/geography thesis, check size, ownership and negative screens.
 - Historical corpus availability and permissions (past deals, meeting notes, pass decisions, IC memos).
-- Whether current Twenty release/edition supports the required permissions, app widgets and Logic Function limits in self-hosting.
+- Whether the connected Twenty Cloud workspace supports the remaining permissions, widgets, triggers and Logic Function runtime requirements.
 - Whether the fund's compliance policy permits external enrichment and LLM processing of internal documents.
 - How much feedback constitutes enough evidence to promote learned preferences.
 

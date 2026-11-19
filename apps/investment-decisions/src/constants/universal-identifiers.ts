@@ -1,0 +1,12 @@
+export const APP_DISPLAY_NAME = 'Investment Decisions';
+export const APP_DESCRIPTION = 'Attributed investment decisions and required reasons for deal progression';
+export const APPLICATION_UNIVERSAL_IDENTIFIER = '4af8db81-3c80-4c51-b23f-b9cbd82ce3e4';
+export const DEFAULT_ROLE_UNIVERSAL_IDENTIFIER = '6055a3ae-30d1-46f0-b038-5099efb2d061';
+export const HEALTH_CHECK_UNIVERSAL_IDENTIFIER = 'b6788e53-3cde-46ab-8f94-0318b33ca45c';
+export const MAIN_PAGE_FRONT_COMPONENT_UNIVERSAL_IDENTIFIER =
+  'eec668d5-e86f-457f-bc5c-894fd5dcebe6';
+export const MAIN_PAGE_LAYOUT_UNIVERSAL_IDENTIFIER = '6e5dfdad-b6f0-4753-8788-52958c8b7e55';
+export const MAIN_PAGE_LAYOUT_TAB_UNIVERSAL_IDENTIFIER = '35e50172-47aa-41c4-a8c1-38d8d831cada';
+export const MAIN_PAGE_WIDGET_UNIVERSAL_IDENTIFIER = '6bf6a1e2-3d2e-4f14-b1de-6774cc08a887';
+export const MAIN_PAGE_NAVIGATION_MENU_ITEM_UNIVERSAL_IDENTIFIER =
+  '93638e6e-b7a8-493e-aedc-265215001793';
