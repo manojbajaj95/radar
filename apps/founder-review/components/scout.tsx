@@ -2,18 +2,26 @@
 
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
-import { githubOrigin, hackerNewsLinks, hackerNewsUrl, isHackerNews, isTrendshift, scoutCandidateSchema, trendingUrl, trendshiftRepositoryUrl, trendshiftTopicsUrl, type ScoutCandidate } from "@boldcap/scout";
+import {
+  arxivCategories, arxivCategoryLabels, arxivLookbackDays, arxivPaperUrl, arxivResultLimit, arxivUrl,
+  githubOrigin, hackerNewsLinks, hackerNewsUrl, huggingFacePaperUrl, huggingFacePapersUrl, huggingFaceToday, isArxiv, isHackerNews,
+  isHuggingFacePaper, isTrendshift, scoutCandidateSchema, trendingUrl, trendshiftRepositoryUrl, trendshiftTopicsUrl,
+  type ArxivCandidate, type ArxivCategory, type HuggingFacePaperCandidate, type ScoutCandidate,
+} from "@boldcap/scout";
 
 const sources = {
-  "hacker-news": { label: "Hacker News", url: hackerNewsUrl },
-  trendshift: { label: "Trendshift", url: trendshiftTopicsUrl },
-  "github-trending": { label: "GitHub Trending", url: trendingUrl },
+  "hacker-news": { label: "Hacker News", url: hackerNewsUrl, empty: "No recent Launch HN or Show HN projects with a link were found." },
+  trendshift: { label: "Trendshift", url: trendshiftTopicsUrl, empty: "No repositories were found for this Trendshift topic." },
+  "github-trending": { label: "GitHub Trending", url: trendingUrl, empty: "No first-time Trending profiles met the contributor and history checks today." },
+  arxiv: { label: "arXiv", url: arxivUrl, empty: "No new papers were found in the selected areas." },
+  "hugging-face-papers": { label: "Hugging Face Daily Papers", url: huggingFacePapersUrl, empty: "No Hugging Face papers were featured for this edition." },
 } as const;
 
 const link = "underline underline-offset-2";
 const trendshiftTopics = ["llm-inference", "ai-infrastructure"];
+type PaperCandidate = ArxivCandidate | HuggingFacePaperCandidate;
 
-function candidateCard(candidate: ScoutCandidate) {
+function candidateCard(candidate: Exclude<ScoutCandidate, PaperCandidate>) {
   if (isHackerNews(candidate)) {
     const { threadUrl, profileUrl } = hackerNewsLinks(candidate);
     return {
@@ -50,13 +58,44 @@ function candidateCard(candidate: ScoutCandidate) {
   };
 }
 
+function PaperResult({ paper, disabled, onReview }: { paper: PaperCandidate; disabled: boolean; onReview: (candidate: ScoutCandidate) => void }) {
+  const [author, setAuthor] = useState("");
+  const listedAuthors = paper.authors.slice(0, 5);
+  const moreAuthors = paper.authors.length - listedAuthors.length;
+  const url = isArxiv(paper) ? arxivPaperUrl(paper) : huggingFacePaperUrl(paper);
+  const metadata = isArxiv(paper)
+    ? `${paper.categories.join(" · ")} · First submitted ${paper.submittedAt.slice(0, 10)} UTC`
+    : `Featured ${paper.featuredOn} · ${paper.upvotes.toLocaleString("en-US")} ${paper.upvotes === 1 ? "upvote" : "upvotes"}`;
+
+  return <li className="space-y-2 py-3 last:pb-0">
+    <div className="min-w-0 break-words">
+      <a className={`font-medium ${link}`} href={url} target="_blank" rel="noreferrer">{paper.title}</a>
+      <p className="text-sm text-[#53614f]">{listedAuthors.join(", ") || "No public authors listed"}{moreAuthors > 0 && ` and ${moreAuthors} more`}</p>
+      <p className="mt-1 text-xs text-[#53614f]">{metadata}</p>
+    </div>
+    {paper.authors.length > 0 && <div className="flex flex-wrap items-center gap-2">
+      <select aria-label={`Author of ${paper.title}`} className="h-8 min-w-0 max-w-full rounded-md border bg-white px-2 text-sm" value={author} disabled={disabled} onChange={(event) => setAuthor(event.target.value)}>
+        <option value="">Choose an author</option>
+        {paper.authors.map((name, index) => <option key={index} value={name}>{name}</option>)}
+      </select>
+      <Button type="button" variant="outline" disabled={disabled || !author} onClick={() => onReview({ ...paper, selectedAuthor: author })}>Review author</Button>
+    </div>}
+  </li>;
+}
+
 export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (candidate: ScoutCandidate) => void }) {
   const [source, setSource] = useState<keyof typeof sources>("hacker-news");
   const [topic, setTopic] = useState(trendshiftTopics[0]);
+  const [categories, setCategories] = useState<readonly ArxivCategory[]>(arxivCategories);
+  const [editionDate, setEditionDate] = useState<string>();
   const [candidates, setCandidates] = useState<ScoutCandidate[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const current = sources[source];
+  const isArxivSource = source === "arxiv";
+  const isHuggingFaceSource = source === "hugging-face-papers";
+  const loadLabel = isArxivSource || isHuggingFaceSource ? "Find papers" : "Find projects";
+  const canLoad = !loading && !disabled && (!isArxivSource || categories.length > 0);
 
   function changeTopic(value: string) {
     setTopic(value);
@@ -66,13 +105,15 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
 
   async function load(event: FormEvent) {
     event.preventDefault();
-    if (loading || disabled) return;
+    if (!canLoad) return;
     setLoading(true);
     setError("");
     setCandidates(null);
     try {
       const params = new URLSearchParams({ source });
       if (source === "trendshift") params.set("topic", topic.trim());
+      if (isArxivSource) categories.forEach((category) => params.append("category", category));
+      if (isHuggingFaceSource) params.set("date", editionDate || huggingFaceToday());
       const response = await fetch(`/api/scout?${params}`);
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || `Could not load ${current.label}.`);
@@ -102,7 +143,27 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
           Topic slug
           <input className="h-8 rounded-md border bg-white px-2" placeholder="e.g. llm-inference" pattern="[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*" maxLength={80} required value={topic} disabled={loading || disabled} onChange={(event) => changeTopic(event.target.value)} />
         </label>}
-        <Button type="submit" variant="outline" disabled={loading || disabled}>{loading ? "Loading…" : "Find projects"}</Button>
+        {isArxivSource && <fieldset className="flex flex-wrap gap-x-3 gap-y-1" disabled={loading || disabled}>
+          <legend className="mb-1 text-sm font-medium">Areas of interest</legend>
+          {arxivCategories.map((category) => <label key={category} className="flex min-h-8 items-center gap-1.5 text-sm">
+            <input type="checkbox" checked={categories.includes(category)} onChange={(event) => {
+              const checked = event.target.checked;
+              setCategories((current) => checked ? [...current, category] : current.filter((value) => value !== category));
+              setCandidates(null);
+              setError("");
+            }} />
+            {arxivCategoryLabels[category]} ({category})
+          </label>)}
+        </fieldset>}
+        {isHuggingFaceSource && <label className="grid gap-1 text-sm font-medium">
+          Edition date
+          <input type="date" className="h-8 rounded-md border bg-white px-2" value={editionDate ?? huggingFaceToday()} disabled={loading || disabled} onChange={(event) => {
+            setEditionDate(event.target.value);
+            setCandidates(null);
+            setError("");
+          }} />
+        </label>}
+        <Button type="submit" variant="outline" disabled={!canLoad}>{loading ? "Loading…" : loadLabel}</Button>
       </form>
       {source === "trendshift" && <div className="flex flex-wrap gap-2" role="group" aria-label="Trendshift topic presets">
         {trendshiftTopics.map((preset) => <Button key={preset} type="button" variant={topic === preset ? "secondary" : "outline"} aria-pressed={topic === preset} disabled={loading || disabled} onClick={() => changeTopic(preset)}>{preset}</Button>)}
@@ -110,11 +171,16 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
       <p className="text-xs text-[#53614f]">
         <a className={link} href={current.url} target="_blank" rel="noreferrer">{current.label}</a>
         {source === "hacker-news" && " · Launch HN this week and Show HN in the past 24 hours"}
+        {isArxivSource && ` · Up to ${arxivResultLimit} papers first submitted in the past ${arxivLookbackDays} days`}
+        {isHuggingFaceSource && editionDate === "" && " · Leave the date blank for today’s edition"}
       </p>
       {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
-      {candidates?.length === 0 && <p role="status" className="text-sm text-[#53614f]">{source === "hacker-news" ? "No recent Launch HN or Show HN projects with a link were found." : source === "trendshift" ? "No repositories were found for this Trendshift topic." : "No first-time Trending profiles met the contributor and history checks today."}</p>}
+      {candidates?.length === 0 && <p role="status" className="text-sm text-[#53614f]">{current.empty}</p>}
       {Boolean(candidates?.length) && <ul className="divide-y divide-[#e5e9e0] border-t border-[#e5e9e0]">
         {candidates?.map((candidate) => {
+          if (isArxiv(candidate) || isHuggingFacePaper(candidate)) {
+            return <PaperResult key={`${candidate.source}-${candidate.paperId}`} paper={candidate} disabled={disabled} onReview={onReview} />;
+          }
           const { id, label, details } = candidateCard(candidate);
           return <li key={id} className="flex flex-wrap items-center justify-between gap-3 py-3 last:pb-0">
             <div className="min-w-0 break-words">{details}</div>

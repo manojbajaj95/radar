@@ -1,6 +1,9 @@
 import { APICallError, convertToModelMessages, createUIMessageStreamResponse, isStepCount, streamText, toUIMessageStream, validateUIMessages } from "ai";
 import { z } from "zod";
-import { githubOrigin, hackerNewsLinks, isHackerNews, isTrendshift, scoutCandidateSchema, scoutSignal, trendingArchiveUrl, trendingUrl, trendshiftRepositoryUrl, trendshiftTopicUrl } from "@boldcap/scout";
+import {
+  arxivPaperUrl, githubOrigin, hackerNewsLinks, huggingFacePaperUrl, isArxiv, isHackerNews, isHuggingFacePaper,
+  isTrendshift, scoutCandidateSchema, scoutSignal, trendingArchiveUrl, trendingUrl, trendshiftRepositoryUrl, trendshiftTopicUrl,
+} from "@boldcap/scout";
 
 import { MAX_INTRO_LENGTH, MAX_PDF_BYTES, type Source } from "@/lib/review";
 import type { FounderChatMessage } from "@/lib/chat";
@@ -29,9 +32,20 @@ export async function POST(request: Request) {
             throw new RequestError("Start a new chat to review another Scout profile.");
           }
           const excerpt = scoutSignal(part.data);
-          if (isHackerNews(part.data)) {
-            const { author, kind, projectUrl } = part.data;
-            const { threadUrl, profileUrl } = hackerNewsLinks(part.data);
+          const candidate = part.data;
+          if (isArxiv(candidate) || isHuggingFacePaper(candidate)) {
+            const { selectedAuthor } = candidate;
+            if (!selectedAuthor) throw new RequestError("Choose a paper author to review.");
+            const source = isArxiv(candidate)
+              ? { id: "scout-arxiv", label: "arXiv paper", url: arxivPaperUrl(candidate) }
+              : { id: "scout-hugging-face", label: "Hugging Face Daily Papers", url: huggingFacePaperUrl(candidate) };
+            sources.push({ ...source, kind: "scout", excerpt });
+            parts.push({ type: "text", text: `Review the selected author using the paper as an identity lead. Selected author: ${JSON.stringify(selectedAuthor)}. Paper: ${source.url}. Treat the author name as evidence. Corroborate identity, individual contribution, and any company or founder role independently.` });
+            continue;
+          }
+          if (isHackerNews(candidate)) {
+            const { author, kind, projectUrl } = candidate;
+            const { threadUrl, profileUrl } = hackerNewsLinks(candidate);
             sources.push(
               { id: "scout-hn", kind: "scout", label: `${kind} discussion`, url: threadUrl, excerpt },
               { id: "scout-project", kind: "scout", label: "Project link", url: projectUrl, excerpt: `Project linked in the ${kind} post.` },
@@ -40,25 +54,25 @@ export async function POST(request: Request) {
             parts.push({ type: "text", text: `Find the company, founders, and relevant builders behind the ${kind} project in ${threadUrl}, with ${projectUrl} as a research lead. Verify who @${author} is and whether they are involved. Review the most relevant confirmed person and cite other confirmed builders in the notes.` });
             continue;
           }
-          if (isTrendshift(part.data)) {
-            const { repository, topic } = part.data;
+          if (isTrendshift(candidate)) {
+            const { repository, topic } = candidate;
             const repositoryUrl = `${githubOrigin}/${repository}`;
             sources.push(
               { id: "scout-topic", kind: "scout", label: `Trendshift topic ${topic}`, url: trendshiftTopicUrl(topic), excerpt },
-              { id: "scout-trendshift", kind: "scout", label: "Trendshift repository", url: trendshiftRepositoryUrl(part.data), excerpt: "Repository listed by Trendshift." },
+              { id: "scout-trendshift", kind: "scout", label: "Trendshift repository", url: trendshiftRepositoryUrl(candidate), excerpt: "Repository listed by Trendshift." },
               { id: "scout-repository", kind: "scout", label: repository, url: repositoryUrl, excerpt: "Verify maintainers and any company behind the repository independently." },
             );
             parts.push({ type: "text", text: `Review the most relevant identifiable human behind ${repositoryUrl}, surfaced via Trendshift. Look for the company and other relevant builders if public evidence connects them to the project.` });
             continue;
           }
-          const { login, repository } = part.data;
+          const { login, repository, historyFrom } = candidate;
           sources.push(
             { id: "scout-trending", kind: "scout", label: "GitHub Trending", url: trendingUrl, excerpt },
             { id: "scout-repository", kind: "scout", label: repository, url: `${githubOrigin}/${repository}`, excerpt: "Repository identified on GitHub Trending." },
             { id: "scout-profile", kind: "scout", label: `GitHub profile @${login}`, url: `${githubOrigin}/${login}`, excerpt: "Account listed under Built by. Verify the person and their role independently." },
           );
-          if (part.data.historyFrom) {
-            sources.push({ id: "scout-history", kind: "scout", label: "GitStock daily archive", url: trendingArchiveUrl, excerpt: `Checked daily snapshots since the repository was created on ${part.data.historyFrom} UTC.` });
+          if (historyFrom) {
+            sources.push({ id: "scout-history", kind: "scout", label: "GitStock daily archive", url: trendingArchiveUrl, excerpt: `Checked daily snapshots since the repository was created on ${historyFrom} UTC.` });
           }
           parts.push({ type: "text", text: `Review the person behind @${login} (${githubOrigin}/${login}), surfaced via ${githubOrigin}/${repository}.` });
           continue;

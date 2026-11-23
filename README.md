@@ -12,6 +12,7 @@ The goal is to connect founder discovery, source-backed research, fund assessmen
 - `packages/scout`: on-demand sourcing from GitHub’s all-language Daily Trending list. Run `yarn workspace @boldcap/scout github-trending` to see up to five source-linked contributor profiles as JSON. It checks [GitStock daily snapshots](https://gitstock.org/docs/trending) from the repository’s creation date, skips repeats and incomplete history, and filters bot, agent, and unnamed accounts. The result can be empty. Earlier appearances between archive captures may be missed.
   - Run `yarn workspace @boldcap/scout hacker-news` for recent Launch HN and Show HN projects.
   - Run `yarn workspace @boldcap/scout trendshift ai-infrastructure` for projects from a public Trendshift topic page. Use `llm-inference` or another topic slug to change the focus.
+  - Run `yarn workspace @boldcap/scout hugging-face-papers` for today’s Hugging Face Daily Papers edition, ranked by upvotes. Pass a date such as `2026-11-23` to browse that edition.
 - `apps/twenty`: a partial pull of the workspace's pre-existing Custom app. It is a reference baseline, excluded from the root workspaces and deployment commands. **Do not apply it.**
 
 Memory extraction/retrieval, thesis scoring, feedback processing, monitoring, and scheduled sourcing are not implemented yet. Native status/stage edits can bypass the decision form; validation rules remain deferred. Decision history has application protections, not an independently immutable audit store.
