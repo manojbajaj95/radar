@@ -1,8 +1,8 @@
 import { isIP } from "node:net";
 
 import type { CompanyCandidate, FounderProfile, FounderSubject } from "@/lib/review";
-import { RequestError } from "./request";
-import { twenty } from "./twenty-cli";
+import { RequestError } from "./request.ts";
+import { twenty } from "./twenty-cli.ts";
 
 type Link = { primaryLinkUrl: string | null; secondaryLinks?: { url: string }[] | null };
 export type CrmPerson = {
@@ -13,6 +13,10 @@ export type CrmPerson = {
   companyId: string | null;
   company: CrmCompany | null;
   linkedinLink: Link | null;
+  githubLink?: Link | null;
+  xLink?: Link | null;
+  personalWebsite?: Link | null;
+  investmentStatus?: string;
 };
 export type CrmCompany = { id: string; name: string; updatedAt: string; domainName: Link | null; linkedinLink: Link | null };
 type Connection<T> = { edges: { node: T }[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } };
@@ -23,6 +27,36 @@ export type CrmPersonNote = CrmNote & { title: string };
 const link = "{ primaryLinkUrl secondaryLinks { url } }";
 const companyFields = `id updatedAt name domainName ${link} linkedinLink ${link}`;
 const personFields = `id updatedAt name { firstName lastName } jobTitle companyId company { ${companyFields} } linkedinLink ${link}`;
+const scoutLinks = ["githubLink", "xLink", "personalWebsite"] as const;
+type NamedField = { name: string };
+type ScoutPersonAccess = { read: Set<string>; create: Set<string>; update: Set<string>; filter: Set<string> };
+let scoutPersonAccess: Promise<ScoutPersonAccess> | undefined;
+
+export function getScoutPersonAccess() {
+  scoutPersonAccess ??= twenty<{
+    read: { fields: NamedField[] } | null;
+    create: { inputFields: NamedField[] } | null;
+    update: { inputFields: NamedField[] } | null;
+    filter: { inputFields: NamedField[] } | null;
+  }>(`query ScoutPersonSchema {
+    read: __type(name: "Person") { fields { name } }
+    create: __type(name: "PersonCreateInput") { inputFields { name } }
+    update: __type(name: "PersonUpdateInput") { inputFields { name } }
+    filter: __type(name: "PersonFilterInput") { inputFields { name } }
+  }`).then(({ read, create, update, filter }) => {
+    if (!read || !create || !update || !filter) throw new RequestError("Could not verify the Twenty Person schema.", 502);
+    const names = (fields: NamedField[]) => new Set(fields.map(({ name }) => name));
+    return { read: names(read.fields), create: names(create.inputFields), update: names(update.inputFields), filter: names(filter.inputFields) };
+  });
+  return scoutPersonAccess;
+}
+
+async function scoutPersonFields() {
+  const { read } = await getScoutPersonAccess();
+  const extra = scoutLinks.filter((field) => read.has(field)).map((field) => `${field} ${link}`);
+  if (read.has("investmentStatus")) extra.push("investmentStatus");
+  return [personFields, ...extra].join(" ");
+}
 const entities = {
   person: { plural: "people", type: "Person", fields: personFields },
   company: { plural: "companies", type: "Company", fields: companyFields },
@@ -33,12 +67,13 @@ const entities = {
 type Entity = keyof typeof entities;
 type Records = { person: CrmPerson; company: CrmCompany; note: CrmNote; noteTarget: RecordRef };
 
-export async function getRecord<K extends Entity>(kind: K, id: string): Promise<Records[K] | null> {
+export async function getRecord<K extends Entity>(kind: K, id: string, scout = false): Promise<Records[K] | null> {
   const { plural, type, fields } = entities[kind];
+  const selection = scout && kind === "person" ? await scoutPersonFields() : fields;
   // Twenty's singular resolver returns a GraphQL error for an unused ID.
   const { records } = await twenty<{ records: Pick<Connection<Records[K]>, "edges"> }>(
     `query Find${type}ById($id: UUID!) {
-      records: ${plural}(first: 1, filter: { id: { eq: $id } }) { edges { node { ${fields} } } }
+      records: ${plural}(first: 1, filter: { id: { eq: $id } }) { edges { node { ${selection} } } }
     }`,
     { id },
   );
@@ -70,12 +105,13 @@ export async function updateRecord(kind: "person" | "company", id: string, updat
   return result.records.length === 1;
 }
 
-async function listRecords<K extends "person" | "company">(kind: K, first: number, after?: string, filter?: object) {
+async function listRecords<K extends "person" | "company">(kind: K, first: number, after?: string, filter?: object, scout = false) {
   const { plural, type, fields } = entities[kind];
+  const selection = scout && kind === "person" ? await scoutPersonFields() : fields;
   const { records } = await twenty<{ records: Connection<Records[K]> }>(
     `query List${type}($first: Int!, $after: String, $filter: ${type}FilterInput) {
       records: ${plural}(first: $first, after: $after, filter: $filter, orderBy: [{ id: AscNullsLast }]) {
-        edges { node { ${fields} } }
+        edges { node { ${selection} } }
         pageInfo { hasNextPage endCursor }
       }
     }`, { first, after, filter },
@@ -83,8 +119,8 @@ async function listRecords<K extends "person" | "company">(kind: K, first: numbe
   return { items: records.edges.map(({ node }) => node), nextCursor: records.pageInfo.hasNextPage ? records.pageInfo.endCursor : null };
 }
 
-async function find<K extends "person" | "company">(kind: K, filter: object) {
-  const { items, nextCursor } = await listRecords(kind, 15, undefined, filter);
+async function find<K extends "person" | "company">(kind: K, filter: object, scout = false) {
+  const { items, nextCursor } = await listRecords(kind, 15, undefined, filter, scout);
   if (nextCursor) throw new RequestError("Too many CRM matches. Add a public profile or a more specific name.");
   return items;
 }
@@ -167,8 +203,9 @@ function urlOptions(url: string) {
 }
 
 export function profileIdentity({ personalDetails, companyDetails }: FounderProfile) {
+  const founder: FounderSubject = { name: personalDetails.name.value, linkedInUrl: personalDetails.linkedInUrl?.value ?? null };
   return {
-    founder: { name: personalDetails.name.value, linkedInUrl: personalDetails.linkedInUrl?.value ?? null },
+    founder,
     company: companyDetails && {
       name: companyDetails.name.value,
       website: companyDetails.websiteUrl?.value ?? null,
@@ -177,12 +214,28 @@ export function profileIdentity({ personalDetails, companyDetails }: FounderProf
   };
 }
 
-export async function findPeople(founder: FounderSubject) {
-  const { firstName, lastName } = splitName(founder.name);
-  const names = [{ name: { firstName: { ilike: exact(firstName) }, lastName: { ilike: exact(lastName) } } }];
-  const url = publicUrl(founder.linkedInUrl);
-  const links = url ? [{ linkedinLink: { primaryLinkUrl: { in: urlOptions(url) } } }] : [];
-  return find("person", { or: [...names, ...links] });
+export async function findPeople(founder: FounderSubject, scout = false) {
+  const names = [...new Set([founder.name, ...(scout && founder.publishedName ? [founder.publishedName] : [])])].map((name) => {
+    const { firstName, lastName } = splitName(name);
+    return { name: { firstName: { ilike: exact(firstName) }, lastName: { ilike: exact(lastName) } } };
+  });
+  const access = scout ? await getScoutPersonAccess() : undefined;
+  const links = Object.entries({
+    linkedinLink: founder.linkedInUrl,
+    ...(scout && { githubLink: founder.githubUrl, xLink: founder.xUrl, personalWebsite: founder.websiteUrl }),
+  }).flatMap(([field, value]) => {
+    if (access && !access.filter.has(field)) return [];
+    const url = publicUrl(value);
+    if (!url) return [];
+    const values = urlOptions(url);
+    if (field === "xLink") {
+      const alternate = new URL(url);
+      alternate.hostname = /(^|\.)x\.com$/.test(alternate.hostname) ? "twitter.com" : "x.com";
+      values.push(...urlOptions(alternate.href));
+    }
+    return [{ [field]: { primaryLinkUrl: { in: [...new Set(values)] } } }];
+  });
+  return find("person", { or: [...names, ...links] }, scout);
 }
 
 export async function findCompanies(company: CompanyCandidate) {

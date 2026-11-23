@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 
-import { env, RequestError } from "./request";
+import { env, RequestError } from "./request.ts";
 
 const remote = process.env.FOUNDER_REVIEW_TWENTY_REMOTE || "boldcap";
 
@@ -23,6 +23,12 @@ function cli<T>(args: string[], input?: object): Promise<T> {
 
 export function twenty<T>(query: string, variables: Record<string, unknown> = {}) {
   return cli<T>(["api", "graphql", "--query", query, "--variables", "-"], variables);
+}
+
+export async function personStatusDefaultsToNew() {
+  type Field = { defaultValue?: unknown };
+  const metadata = await cli<Field & { field?: Field }>(["metadata", "field", "describe", "person", "investmentStatus"]);
+  return ["NEW", "'NEW'"].includes(String((metadata.field ?? metadata).defaultValue));
 }
 
 export async function workspace() {

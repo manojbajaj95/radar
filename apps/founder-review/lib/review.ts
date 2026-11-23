@@ -9,6 +9,10 @@ const httpUrl = z.url({ protocol: /^https?$/ }).max(400);
 const founderSubjectSchema = z.object({
   name: z.string().trim().min(1).max(140),
   linkedInUrl: httpUrl.nullable(),
+  githubUrl: httpUrl.optional(),
+  xUrl: httpUrl.optional(),
+  websiteUrl: httpUrl.optional(),
+  publishedName: z.string().trim().min(1).max(300).optional(),
 });
 
 const companyCandidateSchema = z.object({
@@ -77,6 +81,7 @@ export const founderProfileInputSchema = z.object({
   companyDetails: companyDetailsSchema.nullable(),
   aiAssessment: z.object({
     summary: z.string().trim().min(1).max(1400),
+    summarySourceIds: sourceIds.optional(),
     highlights: z.array(text).max(6),
     careerPeaks: z.array(text).max(2).optional(),
     lows: z.array(z.object({

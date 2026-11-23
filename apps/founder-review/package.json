@@ -2,10 +2,12 @@
   "name": "founder-review",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "node scripts/local.mjs dev",
     "build": "next build",
-    "start": "node scripts/local.mjs start"
+    "start": "node scripts/local.mjs start",
+    "scout-import": "node scripts/local.mjs scout-import"
   },
   "dependencies": {
     "@ai-sdk/openai": "4.0.118",

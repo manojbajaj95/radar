@@ -162,6 +162,7 @@ function noteBasis(basis: EnrichmentBasis | null): string {
 const findingLabels = {
   employer: 'Employer', education: 'Education', employment: 'Employment history',
   priorVentures: 'Prior ventures', notableProjects: 'Notable projects',
+  currentCompany: 'Current company', companyRole: 'Role at company', companyWebsite: 'Company website',
 };
 
 function noteBody(result: CompletedPersonEnrichment, current: PersonInput & { jobTitle?: string }): string {
@@ -169,6 +170,10 @@ function noteBody(result: CompletedPersonEnrichment, current: PersonInput & { jo
     `Researched by Parallel on ${markdownText(result.researchedAt)}.`,
     `Identity: ${result.identity.status} · ${noteBasis(result.identity.basis)}`,
   ];
+  const summary = result.proposedFields.summary;
+  if (result.identity.status === 'matched' && summary?.basis.citations.length) {
+    lines.push('### Summary', `${markdownText(summary.value)} (${noteBasis(summary.basis)})`);
+  }
   const conflicts = result.conflicts.map((conflict) => typeof conflict === 'string'
     ? markdownText(conflict)
     : `${markdownText(conflict.description)} (${noteBasis(conflict.basis)})`);

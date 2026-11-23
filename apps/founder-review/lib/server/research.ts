@@ -80,6 +80,7 @@ export function buildFounderProfile(input: FounderProfileInput, sources: Source[
     companyDetails,
     aiAssessment: {
       summary: aiAssessment.summary,
+      summarySourceIds: aiAssessment.summarySourceIds && knownIds(aiAssessment.summarySourceIds),
       highlights: aiAssessment.highlights.map(withCitations).filter(hasCitations),
       careerPeaks: aiAssessment.careerPeaks?.map(withCitations).filter((peak) =>
         peak.sourceIds.some((id) => byId.get(id)?.kind === "web")),

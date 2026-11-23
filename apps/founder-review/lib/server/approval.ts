@@ -1,12 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
 import { enrichmentProfileFields, selectEnrichmentFields, type CompletedPersonEnrichment, type EnrichmentProfileField } from "@boldcap/research";
 
-import { actions, actionLabels, type Brief, type CompanyCandidate, type FounderProfile, type FounderSubject, type PreviewRecord, type Source } from "@/lib/review";
-import { RequestError } from "./request";
+import { actions, actionLabels, type Brief, type CompanyCandidate, type FounderProfile, type FounderSubject, type PreviewRecord, type Source } from "../review.ts";
+import { RequestError } from "./request.ts";
 import {
-  domainOf, ensureRecord, findCompanies, findPeople, getRecord, linkValue, nameOf, profileIdentity,
+  domainOf, ensureRecord, findCompanies, findPeople, getRecord, getScoutPersonAccess, linkValue, nameOf, profileIdentity,
   publicUrl, splitName, updateRecord, type CrmCompany, type CrmPerson,
-} from "./twenty";
+} from "./twenty.ts";
 
 type PersonDecisionKind = typeof actions[number];
 type Write = { field: string; label: string; value: string; sourceId?: string };
@@ -20,10 +20,19 @@ type ApprovalTargets = {
   founderInput: FounderSubject;
   companyInput: CompanyCandidate | null;
   reviewedAt: string;
+  scout?: true;
 };
 
 export type LegacyApproval = ApprovalTargets & { brief: Brief; sources: Source[] };
 export type Approval = ApprovalTargets & { profile: FounderProfile };
+
+type ScoutApproval = {
+  id: string;
+  personId: string;
+  companyId?: string;
+  publishedName: string;
+  fields: Write[];
+};
 
 function profileChanges(person: CrmPerson | null, { personalDetails, sources }: FounderProfile): Write[] {
   const evidence = new Map(sources.map((source) => [source.id, source]));
@@ -66,11 +75,18 @@ function profileChanges(person: CrmPerson | null, { personalDetails, sources }: 
 export function makeApproval(
   profile: FounderProfile,
   { person: personRecord, companyRecord }: { person: CrmPerson | null; companyRecord: CrmCompany | null },
+  scout?: ScoutApproval,
 ): Approval {
   const { founder, company } = profileIdentity(profile);
+  if (scout) {
+    founder.githubUrl = profile.personalDetails.githubUrl?.value;
+    founder.xUrl = profile.personalDetails.xUrl?.value;
+    founder.websiteUrl = profile.personalDetails.websiteUrl?.value;
+    founder.publishedName = scout.publishedName;
+  }
   const companyName = companyRecord?.name ?? company?.name;
-  const companyTarget: Target | null = companyName ? {
-    id: companyRecord?.id ?? randomUUID(),
+  const companyTarget: Target | null = companyName && (!scout || scout.companyId || companyRecord) ? {
+    id: companyRecord?.id ?? scout?.companyId ?? randomUUID(),
     name: companyName,
     create: !companyRecord,
     changes: [],
@@ -87,19 +103,20 @@ export function makeApproval(
     if (source) companyTarget.changes.push({ field: "linkedinLink", label: "LinkedIn", value: linkedin, sourceId: source.id });
   }
   const personName = personRecord ? nameOf(personRecord) : founder.name;
-  const personChanges = profileChanges(personRecord, profile);
+  const personChanges = scout ? [...scout.fields] : profileChanges(personRecord, profile);
   if (companyTarget && !personRecord?.companyId) {
     personChanges.push({ field: "companyId", label: "Company", value: companyTarget.name });
   }
   return {
-    id: randomUUID(),
-    person: { id: personRecord?.id ?? randomUUID(), name: personName, create: !personRecord, changes: personChanges },
+    id: scout?.id ?? randomUUID(),
+    person: { id: personRecord?.id ?? scout?.personId ?? randomUUID(), name: personName, create: !personRecord, changes: personChanges },
     company: companyTarget,
     identityLink: linkValue(personRecord?.linkedinLink),
     founderInput: founder,
-    companyInput: company,
+    companyInput: companyTarget ? company : null,
     profile,
     reviewedAt: new Date().toISOString(),
+    ...(scout && { scout: true }),
   };
 }
 
@@ -116,12 +133,16 @@ export function preview(proposal: Approval) {
   return { person: showTarget(proposal.person), company: proposal.company && showTarget(proposal.company) };
 }
 
-function relatedId(id: string, relation: string) {
+function relatedId(id: string, relation: string, version: 4 | 8) {
   const bytes = createHash("sha256").update(`${id}:${relation}`).digest().subarray(0, 16);
-  bytes[6] = (bytes[6] & 0x0f) | 0x80;
+  bytes[6] = (bytes[6] & 0x0f) | (version << 4);
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
   const hex = bytes.toString("hex");
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+}
+
+export function scoutRecordId(id: string, relation: string) {
+  return relatedId(id, relation, 4);
 }
 
 function markdown(value: string) {
@@ -153,12 +174,12 @@ function legacyNoteText(proposal: LegacyApproval, actor: string, decision: Perso
   ].filter(Boolean).join("\n\n");
 }
 
-function noteText({ profile, person, reviewedAt }: Approval, actor: string) {
+function noteText({ profile, person, reviewedAt, scout }: Approval, actor: string) {
   const { personalDetails, companyDetails, aiAssessment, sources } = profile;
   const { recommendation } = aiAssessment;
   const evidence = (value: string, ids: string[]) => [markdown(value), ...ids.map((id) => `[${id}]`)].join(" ");
   return [
-    `# Founder review · ${markdown(person.name)}`,
+    `# ${scout ? "Scout profile" : "Founder review"} · ${markdown(person.name)}`,
     `Assessed ${reviewedAt} · Approved by ${markdown(actor)}`,
     companyDetails ? `Company considered: ${evidence(companyDetails.name.value, companyDetails.name.sourceIds)}` : "",
     personalDetails.jobTitle ? `Job title: ${evidence(personalDetails.jobTitle.value, personalDetails.jobTitle.sourceIds)}` : "",
@@ -172,17 +193,19 @@ function noteText({ profile, person, reviewedAt }: Approval, actor: string) {
     companyDetails?.linkedInUrl ? `Company LinkedIn: ${evidence(companyDetails.linkedInUrl.value, companyDetails.linkedInUrl.sourceIds)}` : "",
     personalDetails.notes.length ? "## Personal notes" : "",
     ...personalDetails.notes.map(({ value, sourceIds }) => `- ${evidence(value, sourceIds)}`),
-    "## AI assessment",
-    markdown(aiAssessment.summary),
+    scout ? "## Research summary" : "## AI assessment",
+    evidence(aiAssessment.summary, aiAssessment.summarySourceIds ?? []),
     aiAssessment.highlights.length ? "### Highlights" : "",
     ...aiAssessment.highlights.map(({ value, sourceIds }) => `- ${evidence(value, sourceIds)}`),
     aiAssessment.careerPeaks?.length ? "### Career peaks" : "",
     ...(aiAssessment.careerPeaks ?? []).map(({ value, sourceIds }) => `- ${evidence(value, sourceIds)}`),
     aiAssessment.lows.length ? "### Lows" : "",
     ...aiAssessment.lows.map(({ kind, detail, sourceIds }) => `- ${kind === "risk" ? "Risk" : "Evidence gap"} · ${evidence(detail, sourceIds)}`),
-    "### Recommendation",
-    `**${actionLabels[recommendation.action]}** · ${evidence(recommendation.reason, recommendation.sourceIds)}`,
-    `Suggested next step: ${markdown(recommendation.nextStep)}`,
+    ...(scout ? [] : [
+      "### Recommendation",
+      `**${actionLabels[recommendation.action]}** · ${evidence(recommendation.reason, recommendation.sourceIds)}`,
+      `Suggested next step: ${markdown(recommendation.nextStep)}`,
+    ]),
     "## Sources",
     ...sources.map((source) => `- ${source.id} · ${source.url ? `[${markdown(source.label)}](<${source.url}>)` : markdown(source.label)}${source.kind === "web" ? "" : ` · ${markdown(source.excerpt)}`}`),
   ].filter(Boolean).join("\n\n");
@@ -223,6 +246,10 @@ export function applyApproval(proposal: Approval, actor: Actor) {
   return saveApproval(proposal, actor, noteText(proposal, actor.email));
 }
 
+export async function scoutApprovalIsLinked(id: string) {
+  return Boolean(await getRecord("noteTarget", scoutRecordId(id, "person-target")));
+}
+
 export async function applyLegacyApproval(proposal: LegacyApproval, actor: Actor, decision: PersonDecisionKind, rationale: string) {
   const saved = await saveApproval(proposal, actor, legacyNoteText(proposal, actor.email, decision, rationale));
   return { ...saved, decision };
@@ -230,25 +257,29 @@ export async function applyLegacyApproval(proposal: LegacyApproval, actor: Actor
 
 async function saveApproval(proposal: ApprovalTargets, actor: Actor, body: string) {
   const { person, company } = proposal;
-  const noteId = relatedId(proposal.id, "note");
+  const childId = (relation: string) => relatedId(proposal.id, relation, proposal.scout ? 4 : 8);
+  const noteId = childId("note");
   const verifyBody = (note: Awaited<ReturnType<typeof getRecord<"note">>>) => {
     if (note?.bodyV2?.markdown?.trim() !== body.trim()) {
       throw new RequestError("This review already has a different recorded approval.", 409);
     }
   };
   const [personRecord, companyRecord, savedNote] = await Promise.all([
-    getRecord("person", person.id),
+    getRecord("person", person.id, proposal.scout),
     company ? getRecord("company", company.id) : null,
     getRecord("note", noteId),
   ]);
-  if (savedNote) verifyBody(savedNote);
+  if (savedNote) {
+    // Scout IDs are stable across runs. Preserve the approved note and resume a missing link.
+    if (!proposal.scout || !personRecord) verifyBody(savedNote);
+  }
   else {
     checkRecord(person, personRecord);
     if (company) checkRecord(company, companyRecord);
     if (personRecord && proposal.identityLink && proposal.identityLink !== linkValue(personRecord.linkedinLink)) {
       throw new RequestError("The founder’s LinkedIn profile changed in Twenty. Start a new review.", 409);
     }
-    if (!personRecord && (await findPeople(proposal.founderInput)).some(({ id }) => id !== person.id)) {
+    if (!personRecord && (await findPeople(proposal.founderInput, proposal.scout)).some(({ id }) => id !== person.id)) {
       throw new RequestError("A possible duplicate Person appeared in Twenty. Ask for a fresh review.", 409);
     }
     if (company && !companyRecord && proposal.companyInput && (await findCompanies(proposal.companyInput)).some(({ id }) => id !== company.id)) {
@@ -264,16 +295,18 @@ async function saveApproval(proposal: ApprovalTargets, actor: Actor, body: strin
         }
       } else await ensureRecord("company", company.id, { name: company.name, ...Object.fromEntries(company.changes.map((change) => [change.field, fieldValue(change, undefined)])) });
     }
-    if (!personRecord) await ensureRecord("person", person.id, { name: splitName(person.name), ...personData });
-    else if (Object.keys(personData).length && !await updateRecord("person", person.id, personRecord.updatedAt, personData)) {
+    if (!personRecord) {
+      const setNew = proposal.scout && (await getScoutPersonAccess()).create.has("investmentStatus");
+      await ensureRecord("person", person.id, { name: splitName(person.name), ...personData, ...(setNew && { investmentStatus: "NEW" }) });
+    } else if (Object.keys(personData).length && !await updateRecord("person", person.id, personRecord.updatedAt, personData)) {
       throw new RequestError("The Person changed while saving. Review it and retry.", 409);
     }
     await ensureRecord("note", noteId, { title: `Founder review · ${person.name}`, bodyV2: { markdown: body } });
     verifyBody(await getRecord("note", noteId));
   }
   await Promise.all([
-    ensureRecord("noteTarget", relatedId(proposal.id, "person-target"), { noteId, targetPersonId: person.id }),
-    company ? ensureRecord("noteTarget", relatedId(proposal.id, "company-target"), { noteId, targetCompanyId: company.id }) : null,
+    ensureRecord("noteTarget", childId("person-target"), { noteId, targetPersonId: person.id }),
+    company && !proposal.scout ? ensureRecord("noteTarget", childId("company-target"), { noteId, targetCompanyId: company.id }) : null,
   ]);
   const { origin } = actor;
   return { id: person.id, companyId: company?.id ?? null, personUrl: `${origin}/object/person/${person.id}`, companyUrl: company && `${origin}/object/company/${company.id}`, noteUrl: `${origin}/object/note/${noteId}` };

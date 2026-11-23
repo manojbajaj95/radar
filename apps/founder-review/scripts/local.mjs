@@ -10,19 +10,26 @@ for (const url of [new URL("../.env.local", import.meta.url), new URL("../../../
   if (existsSync(path)) loadEnvFile(path);
 }
 const mode = process.argv[2];
-if (mode !== "dev" && mode !== "start") throw new Error("Choose dev or start.");
-const port = Number(process.env.FOUNDER_REVIEW_PORT ?? 3001);
-if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("Set a valid FOUNDER_REVIEW_PORT.");
-
 const require = createRequire(import.meta.url);
-const child = spawn(process.execPath, [require.resolve("next/dist/bin/next"), mode, "--hostname", "127.0.0.1", "--port", String(port)], {
-  stdio: "inherit",
-  env: {
-    ...process.env,
-    FOUNDER_REVIEW_URL: `http://127.0.0.1:${port}`,
-    REVIEW_SIGNING_SECRET: process.env.REVIEW_SIGNING_SECRET || randomBytes(32).toString("base64url"),
-    TWENTY_CLI_ENTRY: fileURLToPath(new URL("./dist/cli.cjs", pathToFileURL(require.resolve("twenty/package.json")))),
-  },
-});
-for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));
-child.on("exit", (code) => { process.exitCode = code ?? 0; });
+const twentyCli = fileURLToPath(new URL("./dist/cli.cjs", pathToFileURL(require.resolve("twenty/package.json"))));
+if (mode === "scout-import") {
+  process.env.TWENTY_CLI_ENTRY = twentyCli;
+  const { runScoutImport } = await import("./scout-import.ts");
+  await runScoutImport(process.argv.slice(3));
+} else {
+  if (mode !== "dev" && mode !== "start") throw new Error("Choose dev, start, or scout-import.");
+  const port = Number(process.env.FOUNDER_REVIEW_PORT ?? 3001);
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("Set a valid FOUNDER_REVIEW_PORT.");
+
+  const child = spawn(process.execPath, [require.resolve("next/dist/bin/next"), mode, "--hostname", "127.0.0.1", "--port", String(port)], {
+    stdio: "inherit",
+    env: {
+      ...process.env,
+      FOUNDER_REVIEW_URL: `http://127.0.0.1:${port}`,
+      REVIEW_SIGNING_SECRET: process.env.REVIEW_SIGNING_SECRET || randomBytes(32).toString("base64url"),
+      TWENTY_CLI_ENTRY: twentyCli,
+    },
+  });
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));
+  child.on("exit", (code) => { process.exitCode = code ?? 0; });
+}

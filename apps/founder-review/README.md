@@ -8,6 +8,14 @@ Open **Scout** and choose a source. **Hacker News** surfaces Launch HN posts fro
 
 **Hugging Face Daily Papers** lists papers in today’s edition by upvote count. Set **Edition date** to browse another day. The featured date is the date Hugging Face included the paper in Daily Papers. Choose **Review author** to include the Hugging Face paper link in Founder Review.
 
+## Scout import from the terminal
+
+From the repository root, run `yarn workspace founder-review scout-import --preview`. This interleaves arXiv and Hugging Face papers and researches the first-listed authors of up to five papers using the existing Parallel enrichment function. It waits for the research, then previews the summary, sources, suggested Person fields, and verified Company when available. It flags possible CRM matches and identities that need more evidence. Configure `PARALLEL_API_KEY` server-side and sign in to the Twenty CLI remote first.
+
+Omit `--preview` in an interactive terminal to get one confirmation prompt. Type **ADD** to save the ready profiles and their cited Notes. New People enter **New**. A reviewer then uses Twenty’s **Record decision** action to choose Meet, Watch, or Pass. A confirmed Company can be linked or created with the profile. The Note retains cited findings and profile fields the connection cannot write directly. Repeat runs skip already-linked papers and leave existing Person statuses intact.
+
+Use `--source arxiv` or `--source hugging-face-papers` to run one source, `--date YYYY-MM-DD` to choose a Hugging Face edition, and `--limit` to set the batch size between 1 and 20. Enrichment handles up to three people at a time, so larger batches can take several minutes.
+
 ## Run locally
 
 From the repository root, run `yarn workspace founder-review dev` and open `http://127.0.0.1:3001`. The service binds to loopback. It reads app and repository `.env.local` files and uses `OPENAI_API_KEY` and `PARALLEL_API_KEY` from the server environment. The configured OpenAI model receives chat text and extracted deck text. Search uses public identity hints and falls back to OpenAI web search when Parallel is unavailable.
