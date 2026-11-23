@@ -483,6 +483,15 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@boldcap/scout@workspace:*, @boldcap/scout@workspace:packages/scout":
+  version: 0.0.0-use.local
+  resolution: "@boldcap/scout@workspace:packages/scout"
+  dependencies:
+    typescript: "npm:5.9.3"
+    zod: "npm:4.6.7"
+  languageName: unknown
+  linkType: soft
+
 "@boldcap/twenty@workspace:.":
   version: 0.0.0-use.local
   resolution: "@boldcap/twenty@workspace:."
@@ -3868,6 +3877,7 @@ __metadata:
     "@ai-sdk/react": "npm:4.0.177"
     "@base-ui/react": "npm:^1.9.0"
     "@boldcap/research": "workspace:*"
+    "@boldcap/scout": "workspace:*"
     "@streamdown/cjk": "npm:^1.0.5"
     "@streamdown/code": "npm:^2.0.1"
     "@streamdown/math": "npm:^1.0.4"

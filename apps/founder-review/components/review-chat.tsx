@@ -1,6 +1,7 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
+import { scoutSignal, type ScoutCandidate } from "@boldcap/scout";
 import { ArrowUp, Paperclip, Square, X } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 
@@ -8,6 +9,7 @@ import { Conversation, ConversationContent, ConversationScrollButton } from "@/c
 import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";
 import { getStatusBadge } from "@/components/ai-elements/tool";
 import { Assessment, Target } from "@/components/assessment";
+import { Scout } from "@/components/scout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -101,6 +103,13 @@ export function ReviewChat() {
     if (picker.current) picker.current.value = "";
   }
 
+  function reviewCandidate(candidate: ScoutCandidate) {
+    if (busy || readingFile || messages.length) return;
+    clearError();
+    setFileError("");
+    void sendMessage({ parts: [{ type: "data-scout", data: candidate }] });
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy || readingFile || (!text.trim() && !file)) return;
@@ -128,12 +137,16 @@ export function ReviewChat() {
       </div>
       <Conversation className="min-h-0">
         <ConversationContent className="gap-5 px-0">
+          <div hidden={messages.length > 0}>
+            <Scout disabled={busy || readingFile} onReview={reviewCandidate} />
+          </div>
           {messages.length === 0 && <p className="pt-5 text-sm text-[#53614f]">Paste an intro or public profile, or upload a PDF deck to research a founder.</p>}
           {messages.map((message) => (
             <Message from={message.role} key={message.id} className={message.role === "assistant" ? "w-full max-w-none" : "ml-auto"}>
               <MessageContent className="w-full space-y-3">
                 {message.parts.map((part, index) => {
                   const key = `${message.id}-${index}`;
+                  if (part.type === "data-scout") return <p key={key}>{scoutSignal(part.data)}</p>;
                   if (part.type === "text") return message.role === "assistant"
                     ? <MessageResponse key={key}>{part.text}</MessageResponse>
                     : <p key={key} className="whitespace-pre-wrap break-words">{part.text}</p>;

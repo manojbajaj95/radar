@@ -42,7 +42,7 @@ const briefSchema = z.object({
 const sourceSchema = z.object({
   id: z.string(),
   label: z.string(),
-  kind: z.enum(["intro", "deck", "web", "crm"]),
+  kind: z.enum(["intro", "deck", "web", "crm", "scout"]),
   url: z.string().optional(),
   excerpt: z.string(),
 });
@@ -78,6 +78,7 @@ export const founderProfileInputSchema = z.object({
   aiAssessment: z.object({
     summary: z.string().trim().min(1).max(1400),
     highlights: z.array(text).max(6),
+    careerPeaks: z.array(text).max(2).optional(),
     lows: z.array(z.object({
       kind: z.enum(["risk", "evidence_gap"]),
       detail: z.string().trim().min(1).max(400),

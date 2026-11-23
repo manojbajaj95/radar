@@ -1,0 +1,28 @@
+{
+  "name": "@boldcap/scout",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./github-trending": "./src/sources/github-trending.ts",
+    "./github-trending-candidate": "./src/github-trending-candidate.ts",
+    "./hacker-news": "./src/sources/hacker-news.ts",
+    "./hacker-news-candidate": "./src/hacker-news-candidate.ts",
+    "./trendshift": "./src/sources/trendshift.ts",
+    "./trendshift-candidate": "./src/trendshift-candidate.ts"
+  },
+  "scripts": {
+    "github-trending": "node github-trending.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "hacker-news": "node hacker-news.mjs",
+    "trendshift": "node trendshift.mjs"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

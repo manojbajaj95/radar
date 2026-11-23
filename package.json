@@ -14,7 +14,7 @@
     "packages/*"
   ],
   "scripts": {
-    "typecheck": "yarn workspace @boldcap/domain typecheck && yarn workspace @boldcap/research typecheck && yarn workspace investment-decisions typecheck",
+    "typecheck": "yarn workspace @boldcap/domain typecheck && yarn workspace @boldcap/research typecheck && yarn workspace @boldcap/scout typecheck && yarn workspace investment-decisions typecheck",
     "lint": "oxlint --deny-warnings -c .oxlintrc.json packages scripts && yarn workspace investment-decisions lint",
     "build": "node scripts/twenty.mjs build",
     "check": "yarn typecheck && yarn lint && yarn build",

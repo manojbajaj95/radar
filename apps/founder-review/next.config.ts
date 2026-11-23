@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  transpilePackages: ["@boldcap/domain", "@boldcap/research"],
+  transpilePackages: ["@boldcap/domain", "@boldcap/research", "@boldcap/scout"],
   serverExternalPackages: ["pdf-parse"],
   turbopack: {
     rules: {

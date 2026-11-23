@@ -2,6 +2,8 @@
 
 A local Next.js chat for reviewing one founder at a time. Paste an intro, share a public profile, or attach a text-based PDF deck of up to 4 MB and 40 slides. The AI SDK streams replies and shows the cited profile, Twenty lookup, and proposal. Web searches run in the background. The agent refines its queries until it has enough evidence or reaches the turn limit. You can ask follow-up questions in the same chat.
 
+Open **Scout** and choose a source. **Hacker News** surfaces Launch HN posts from the past week and Show HN posts from the past 24 hours. **Trendshift** reads the public topic page for `llm-inference`, `ai-infrastructure`, or a topic slug you enter. **GitHub Trending** looks for first recorded daily appearances. Select **Review profile** to find the people and company behind a project. The review carries the discovery links and shows cited highlights and career peaks when evidence supports them. **New chat** returns to the shortlist.
+
 ## Run locally
 
 From the repository root, run `yarn workspace founder-review dev` and open `http://127.0.0.1:3001`. The service binds to loopback. It reads app and repository `.env.local` files and uses `OPENAI_API_KEY` and `PARALLEL_API_KEY` from the server environment. The configured OpenAI model receives chat text and extracted deck text. Search uses public identity hints and falls back to OpenAI web search when Parallel is unavailable.

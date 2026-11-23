@@ -1,0 +1,73 @@
+import { z } from 'zod';
+import { hackerNewsCandidateSchema, type HackerNewsCandidate } from '@boldcap/scout/hacker-news-candidate';
+
+const hnSearch = 'https://hn.algolia.com/api/v1/search_by_date';
+const daySeconds = 86_400;
+const hitsSchema = z.object({ hits: z.array(z.unknown()) });
+const storySchema = z.object({
+  objectID: z.string(),
+  title: z.string(),
+  author: z.string(),
+  created_at: z.iso.datetime(),
+  url: z.string().nullish(),
+  story_text: z.string().nullish(),
+  points: z.number().int().nonnegative(),
+  num_comments: z.number().int().nonnegative(),
+});
+
+type StoryKind = HackerNewsCandidate['kind'];
+
+function dedupeUrl(value: string) {
+  const url = new URL(value);
+  for (const key of [...url.searchParams.keys()]) {
+    if (/^utm_|^(?:ref|fbclid|gclid)$/i.test(key)) url.searchParams.delete(key);
+  }
+  url.searchParams.sort();
+  const host = url.host.toLowerCase().replace(/^www\./, '');
+  const path = url.pathname.replace(/\/$/, '');
+  return `${host}${host === 'github.com' ? path.toLowerCase() : path}${url.search}`;
+}
+
+async function collect(kind: StoryKind, now: number, signal?: AbortSignal): Promise<HackerNewsCandidate[]> {
+  const show = kind === 'Show HN';
+  const cutoff = now - daySeconds * (show ? 1 : 7);
+  const query = new URLSearchParams({ tags: show ? 'show_hn' : 'story', numericFilters: `created_at_i>${cutoff}`, hitsPerPage: '250' });
+  if (!show) query.set('query', 'Launch HN');
+  const timeout = AbortSignal.timeout(10_000);
+  const response = await fetch(`${hnSearch}?${query}`, {
+    cache: 'no-store',
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+  });
+  if (!response.ok) throw new Error(`Hacker News Search returned HTTP ${response.status}.`);
+
+  const { hits } = hitsSchema.parse(await response.json());
+  const candidates: HackerNewsCandidate[] = [];
+  for (const hit of hits) {
+    const story = storySchema.safeParse(hit);
+    if (!story.success) continue;
+    const { objectID, author, title, created_at, url, story_text, points, num_comments } = story.data;
+    if (!title.trim().toLowerCase().startsWith(`${kind.toLowerCase()}:`)) continue;
+    const bodyLinks = Array.from((story_text ?? '').matchAll(/<a\b[^>]*\bhref\s*=\s*(["'])([^"'<>]+)\1/gi),
+      ([, , link]) => link.replaceAll(/&#(?:x2f|47);/gi, '/').replaceAll('&amp;', '&'));
+    const links = [url, ...bodyLinks];
+    for (const projectUrl of links) {
+      const candidate = hackerNewsCandidateSchema.safeParse({ source: 'hacker-news', kind, storyId: objectID, author, title, projectUrl, postedAt: created_at, points, comments: num_comments });
+      if (!candidate.success) continue;
+      candidates.push(candidate.data);
+      break;
+    }
+  }
+  return candidates.sort((left, right) => right.points - left.points || right.comments - left.comments || right.postedAt.localeCompare(left.postedAt));
+}
+
+export async function collectHackerNews(signal?: AbortSignal): Promise<HackerNewsCandidate[]> {
+  const now = Math.floor(Date.now() / 1000);
+  const [launches, showcases] = await Promise.all([collect('Launch HN', now, signal), collect('Show HN', now, signal)]);
+  const unique = new Map<string, HackerNewsCandidate>();
+  for (const candidate of [...launches.slice(0, 2), ...showcases, ...launches.slice(2)]) {
+    const key = dedupeUrl(candidate.projectUrl);
+    if (!unique.has(key)) unique.set(key, candidate);
+    if (unique.size === 5) break;
+  }
+  return [...unique.values()];
+}

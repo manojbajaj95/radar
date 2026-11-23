@@ -61,7 +61,7 @@ function Details({ rows, sourcePrefix }: {
 
 export function Assessment({ result, sourcePrefix }: { result: FounderProfile | LegacyProfile; sourcePrefix: string }) {
   const { personalDetails, companyDetails, aiAssessment, sources } = "personalDetails" in result ? result : legacyProfile(result);
-  const { summary, highlights, lows, recommendation } = aiAssessment;
+  const { summary, highlights, careerPeaks, lows, recommendation } = aiAssessment;
   return (
     <Card className="rounded-2xl bg-white">
       <CardHeader>
@@ -110,6 +110,12 @@ export function Assessment({ result, sourcePrefix }: { result: FounderProfile | 
           <h3 className="font-semibold">Highlights</h3>
           <ul className="mt-1 list-disc space-y-1 pl-5">
             {highlights.map((item, index) => <li key={index}>{item.value}{references(item.sourceIds, sourcePrefix)}</li>)}
+          </ul>
+        </section>}
+        {careerPeaks && careerPeaks.length > 0 && <section>
+          <h3 className="font-semibold">Career peaks</h3>
+          <ul className="mt-1 list-disc space-y-1 pl-5">
+            {careerPeaks.map((item, index) => <li key={index}>{item.value}{references(item.sourceIds, sourcePrefix)}</li>)}
           </ul>
         </section>}
         {lows.length > 0 && <section>

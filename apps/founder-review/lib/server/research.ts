@@ -81,10 +81,12 @@ export function buildFounderProfile(input: FounderProfileInput, sources: Source[
     aiAssessment: {
       summary: aiAssessment.summary,
       highlights: aiAssessment.highlights.map(withCitations).filter(hasCitations),
+      careerPeaks: aiAssessment.careerPeaks?.map(withCitations).filter((peak) =>
+        peak.sourceIds.some((id) => byId.get(id)?.kind === "web")),
       lows: aiAssessment.lows.map((low) => ({ ...low, sourceIds: knownIds(low.sourceIds) }))
         .filter((low) => low.kind === "evidence_gap" || hasCitations(low)),
       recommendation,
     },
-    sources: sources.filter(({ id }) => cited.has(id)),
+    sources: sources.filter(({ id, kind }) => cited.has(id) || kind === "scout"),
   });
 }

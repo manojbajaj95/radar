@@ -9,9 +9,12 @@ The goal is to connect founder discovery, source-backed research, fund assessmen
 - `apps/investment-decisions`: the deployable Twenty app. Person statuses (New, Meeting, Watching, Pass), GitHub and X fields alongside native LinkedIn, a status board, and attributed Person/deal decisions with required rationale and history.
 - `packages/domain`: SDK-independent decision logic and shared TypeScript contracts for subjects, evidence, thesis/assessments, feedback, and job execution. The new contracts do not create storage or implement those future capabilities.
 - `packages/research`: standalone batch person enrichment using Parallel, with citations, confidence, and automatic field selection rules.
+- `packages/scout`: on-demand sourcing from GitHub’s all-language Daily Trending list. Run `yarn workspace @boldcap/scout github-trending` to see up to five source-linked contributor profiles as JSON. It checks [GitStock daily snapshots](https://gitstock.org/docs/trending) from the repository’s creation date, skips repeats and incomplete history, and filters bot, agent, and unnamed accounts. The result can be empty. Earlier appearances between archive captures may be missed.
+  - Run `yarn workspace @boldcap/scout hacker-news` for recent Launch HN and Show HN projects.
+  - Run `yarn workspace @boldcap/scout trendshift ai-infrastructure` for projects from a public Trendshift topic page. Use `llm-inference` or another topic slug to change the focus.
 - `apps/twenty`: a partial pull of the workspace's pre-existing Custom app. It is a reference baseline, excluded from the root workspaces and deployment commands. **Do not apply it.**
 
-Memory extraction/retrieval, thesis scoring, feedback processing, monitoring, and sourcing are not implemented yet. Native status/stage edits can bypass the decision form; validation rules remain deferred. Decision history has application protections, not an independently immutable audit store.
+Memory extraction/retrieval, thesis scoring, feedback processing, monitoring, and scheduled sourcing are not implemented yet. Native status/stage edits can bypass the decision form; validation rules remain deferred. Decision history has application protections, not an independently immutable audit store.
 
 Manually verified on 18 November 2026: Person and Deal saves, actor/time/rationale readback, retry without duplicate decisions, and a complete browser save. The browser check caught and resolved sandbox incompatibilities in the decision picker and UUID generation. This verifies the signed-in user's flow; broader role isolation and scheduled/long-running execution remain unverified.
 

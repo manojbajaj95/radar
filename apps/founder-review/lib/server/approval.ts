@@ -176,6 +176,8 @@ function noteText({ profile, person, reviewedAt }: Approval, actor: string) {
     markdown(aiAssessment.summary),
     aiAssessment.highlights.length ? "### Highlights" : "",
     ...aiAssessment.highlights.map(({ value, sourceIds }) => `- ${evidence(value, sourceIds)}`),
+    aiAssessment.careerPeaks?.length ? "### Career peaks" : "",
+    ...(aiAssessment.careerPeaks ?? []).map(({ value, sourceIds }) => `- ${evidence(value, sourceIds)}`),
     aiAssessment.lows.length ? "### Lows" : "",
     ...aiAssessment.lows.map(({ kind, detail, sourceIds }) => `- ${kind === "risk" ? "Risk" : "Evidence gap"} · ${evidence(detail, sourceIds)}`),
     "### Recommendation",
