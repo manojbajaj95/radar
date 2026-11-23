@@ -10,6 +10,7 @@
   },
   "workspaces": [
     "apps/investment-decisions",
+    "apps/founder-review",
     "packages/*"
   ],
   "scripts": {
@@ -24,8 +25,11 @@
     "twenty": "twenty"
   },
   "devDependencies": {
+    "@openrouter/ai-sdk-provider": "3.1.0",
+    "ai": "7.0.173",
     "oxlint": "0.16.0",
     "twenty": "2.59.0",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "zod": "4.6.7"
   }
 }

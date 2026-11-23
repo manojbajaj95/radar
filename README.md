@@ -80,9 +80,8 @@ Writeback requires a high-confidence identity match and a high-confidence, cited
 
 Go wide before deep: establish a simple connected founder → evidence → assessment → partner decision → retained feedback → revisit workflow, then deepen individual capabilities. Approve each concrete implementation scope before changes. Add infrastructure, packages, and persistent objects only when a working capability requires them.
 
-Meeting forms remain deferred in [TODOS.md](TODOS.md). Fund thesis criteria and provider configuration must be supplied before their respective integrations; the repository does not assume either.
+Meeting forms remain deferred. Fund thesis criteria and provider configuration must be supplied before their respective integrations; the repository does not assume either.
 
-- [Architecture and implementation plan](vc_investment_intelligence_plan.md)
 - [Agent instructions](AGENTS.md)
 - [Contribution guide](CONTRIBUTING.md)
 - [License](LICENSE): proprietary; all rights reserved.

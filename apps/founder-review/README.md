@@ -1,0 +1,28 @@
+# Founder Review
+
+A local Next.js chat for reviewing one founder at a time. Paste an intro, share a public profile, or attach a text-based PDF deck of up to 4 MB and 40 slides. The AI SDK streams replies and shows the cited profile, Twenty lookup, and proposal. Web searches run in the background. The agent refines its queries until it has enough evidence or reaches the turn limit. You can ask follow-up questions in the same chat.
+
+## Run locally
+
+From the repository root, run `yarn workspace founder-review dev` and open `http://127.0.0.1:3001`. The service binds to loopback. It reads app and repository `.env.local` files and uses `OPENAI_API_KEY` and `PARALLEL_API_KEY` from the server environment. The configured OpenAI model receives chat text and extracted deck text. Search uses public identity hints and falls back to OpenAI web search when Parallel is unavailable.
+
+The app uses the Twenty CLI's signed-in `boldcap` remote for CRM access. Check your session with `yarn twenty auth status --remote boldcap`. The approver is attributed to that workspace account. Use `FOUNDER_REVIEW_TWENTY_REMOTE` to select another CLI remote.
+
+## CRM approval
+
+The agent searches and reads Twenty. Review the cited founder profile and draft changes, then click **Add to CRM**. This creates or fills the approved Person and Company records and links an assessment Note with the AI summary, highlights, lows, recommendation, and personal notes. The live workspace API exposes standard CRM fields. Other sourced profile details go into the Note.
+
+If an approved save is interrupted, retry it in the same chat. Stable record IDs let the app resume a partial write without creating a second Note for that approval.
+
+## Founder CRM API
+
+These routes use the local Founder Review address and the same Twenty CLI remote as chat.
+
+| Method and path | Result |
+| --- | --- |
+| `POST /api/crm/founders` | Apply the signed approval. Send `{ "token": "…" }` from the same origin. Returns the record IDs, CRM links, and approved profile. |
+| `GET /api/crm/founders/:id` | Read a Person by Twenty ID, with linked company details and up to 20 recent linked Notes. |
+| `GET /api/crm/founders` | List People. Accepts `limit` (1–50, default 20) and an optional `cursor`. |
+| `GET /api/crm/founders/search?q=…` | Search by full or partial name or a LinkedIn profile URL. Accepts the same pagination parameters. |
+
+List and search return `{ items, nextCursor }`. Pass the returned cursor back with the same query to continue. Records have `personalDetails` and `companyDetails`. The detail route includes linked CRM notes in `personalDetails.notes`. The read routes return stored CRM data. The AI assessment is available on the create response and in the linked Note.

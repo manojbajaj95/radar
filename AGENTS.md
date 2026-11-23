@@ -2,8 +2,8 @@
 
 ## Approval and scope
 
-- Read `README.md`, `CONTRIBUTING.md`, and the relevant sections of `vc_investment_intelligence_plan.md` before work.
-- Follow the user's breadth-first direction: establish a simple connected workflow before deepening individual features. Implement one approved scope at a time, using the plan's capability breakdown.
+- Read `README.md` and `CONTRIBUTING.md` before work.
+- Follow the user's breadth-first direction: establish a simple connected workflow before deepening individual features. Implement one approved scope at a time.
 - Before each implementation action, present its scope, expected result, and verification method. Wait for the user's approval before making changes.
 - Complete the approved action and its necessary checks. Report the result, then present the next action for approval.
 - An approval covers only the stated scope. Do not start later stages or add unrelated infrastructure.

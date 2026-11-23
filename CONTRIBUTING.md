@@ -4,13 +4,13 @@ This is a private project. Access to the repository does not grant a license to 
 
 ## Before making changes
 
-Read the [implementation plan](vc_investment_intelligence_plan.md) and [agent instructions](AGENTS.md).
+Read the [project README](README.md) and [agent instructions](AGENTS.md).
 
 Present one concrete action for approval. State the problem, intended changes, expected result, and verification method. Wait for approval, complete that scope, and report the result before starting another action.
 
 ## Implementation rules
 
-- Follow the user's breadth-first direction: connect a simple working workflow before deepening individual features. Use the plan's capability breakdown as the reference.
+- Follow the user's breadth-first direction: connect a simple working workflow before deepening individual features.
 - Deliver one approved, independently verifiable scope at a time.
 - Add only the objects, packages, and infrastructure needed for the current capability.
 - Keep domain logic separate from Twenty SDK types and persistence mappings.
