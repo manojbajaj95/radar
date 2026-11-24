@@ -1,5 +1,5 @@
 {
-  "name": "@boldcap/twenty",
+  "name": "@boldcap/radar",
   "version": "0.1.0",
   "private": true,
   "license": "UNLICENSED",
@@ -9,24 +9,15 @@
     "node": "26.8.1"
   },
   "workspaces": [
-    "apps/investment-decisions",
-    "apps/founder-review",
     "packages/*"
   ],
   "scripts": {
-    "typecheck": "yarn workspace @boldcap/domain typecheck && yarn workspace @boldcap/research typecheck && yarn workspace @boldcap/scout typecheck && yarn workspace @boldcap/ingestion typecheck && yarn workspace investment-decisions typecheck",
-    "lint": "oxlint --deny-warnings -c .oxlintrc.json packages scripts && yarn workspace investment-decisions lint",
-    "build": "node scripts/twenty.mjs build",
-    "check": "yarn typecheck && yarn lint && yarn build",
-    "plan": "node scripts/twenty.mjs plan",
-    "deploy": "yarn check && node scripts/twenty.mjs deploy",
-    "decision:exec": "node scripts/twenty.mjs decision",
-    "enrichment": "node scripts/twenty.mjs enrichment",
-    "twenty": "twenty"
+    "typecheck": "yarn workspace @boldcap/domain typecheck && yarn workspace @boldcap/research typecheck && yarn workspace @boldcap/scout typecheck && yarn workspace @boldcap/ingestion typecheck",
+    "lint": "oxlint --deny-warnings -c .oxlintrc.json packages",
+    "check": "yarn typecheck && yarn lint"
   },
   "devDependencies": {
     "oxlint": "0.16.0",
-    "twenty": "2.59.0",
     "typescript": "5.9.3"
   }
 }

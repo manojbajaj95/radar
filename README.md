@@ -1,14 +1,12 @@
-# VC Investment Intelligence
+# Radar
 
-Boldcap's internal investment intelligence system, extending the existing Twenty Cloud workspace at [boldcap.twenty.com](https://boldcap.twenty.com). People are first-class records; a company or investment opportunity is optional.
-
-The goal is to connect founder discovery, source-backed research, fund assessment, partner decisions, institutional memory, and monitoring. Models propose; partners decide.
+Boldcap’s standalone investment intelligence system. The current workflow discovers people through public signals and stores both in local SQLite.
 
 ## Current implementation
 
-- `apps/investment-decisions`: the deployable Twenty app. Person statuses (New, Meeting, Watching, Pass), GitHub and X fields alongside native LinkedIn, a status board, and attributed Person/deal decisions with required rationale and history.
-- `packages/domain`: SDK-independent decision logic and shared TypeScript contracts for subjects, evidence, thesis/assessments, feedback, and job execution. The new contracts do not create storage or implement those future capabilities.
-- `packages/research`: standalone batch person enrichment using Parallel, with citations, confidence, and automatic field selection rules.
+- `packages/domain` defines the shared Zod schemas and TypeScript types for people and signals.
+- `packages/ingestion` stores Scout signals and their people observations in SQLite and matches profiles by known identifiers.
+- `packages/research` provides server-side person enrichment through Parallel.
 - `packages/scout`: on-demand discovery. Run `yarn workspace @boldcap/scout <source>` from the repository root. Each JSON result has a `signal` with its canonical URL, source, and `extra` metadata, plus a `people` array of the people the source associates with it.
   - `arxiv` lists all matching papers in the latest dated Computer Science edition across the eight Scout categories.
   - `hugging-face-papers [YYYY-MM-DD]` lists the selected daily edition by upvotes. The date defaults to today.
@@ -17,11 +15,8 @@ The goal is to connect founder discovery, source-backed research, fund assessmen
   - `github-prs` lists pull requests opened in the past 24 hours and still open across the 20-repository watchlist. Each result includes the author's GitHub profile and the PR link. Public requests work without credentials. Set `GITHUB_TOKEN` locally if you need a higher API quota.
   - `github-trending` lists first recorded repositories from GitHub’s all-language Daily Trending list, with all eligible contributors listed for each repository. It checks [GitStock daily snapshots](https://gitstock.org/docs/trending) from each repository’s creation date, skips repeats and incomplete history, and filters bot, agent, and unnamed accounts. The result can be empty. Earlier appearances between archive captures may be missed.
   - `trendshift <topic-slug>` lists the repository cards in the public topic page’s current snapshot. Try `ai-infrastructure` or `llm-inference`.
-- `apps/twenty`: a partial pull of the workspace's pre-existing Custom app. It is a reference baseline, excluded from the root workspaces and deployment commands. **Do not apply it.**
 
-Memory extraction/retrieval, thesis scoring, feedback processing, monitoring, and scheduled sourcing are not implemented yet. Native status/stage edits can bypass the decision form; validation rules remain deferred. Decision history has application protections, not an independently immutable audit store.
-
-Manually verified on 18 November 2026: Person and Deal saves, actor/time/rationale readback, retry without duplicate decisions, and a complete browser save. The browser check caught and resolved sandbox incompatibilities in the decision picker and UUID generation. This verifies the signed-in user's flow; broader role isolation and scheduled/long-running execution remain unverified.
+The previous Twenty integration and its Next.js client are retained under `apps/` as migration references, outside the active Yarn workspace. Future UI work will use the existing Next.js app.
 
 ## Local Scout ingestion
 
@@ -38,64 +33,20 @@ Ingestion matches GitHub, LinkedIn, and ORCID profile links by their normalized 
 
 ## Development setup
 
-Use Node **26.8.1**, Corepack, and Yarn **4.18.1**. The CLI, Twenty SDK, client SDK, and UI are pinned to **2.59.0**. With Node installed through your version manager:
+Use Node **26.8.1**, Corepack, and Yarn **4.18.1**. Run these commands from the repository root.
 
 ```sh
 nvm use
 corepack enable
 yarn install --immutable
-```
-
-For fnm, use `fnm use` in place of `nvm use`. All commands below run from the repository root. There is one root lockfile; `@boldcap/domain` is linked using `workspace:*`, so domain edits are used directly without reinstalling a copied package.
-
-```sh
-yarn typecheck
-yarn lint
-yarn build
 yarn check
 ```
 
-`check` runs type checking, lint, and the actual Twenty app build. No tests or test tooling are maintained.
-
-Twenty 2.59 requires an app-local lockfile. The root CLI wrapper temporarily copies the canonical root lockfile into the app and removes it when the command exits; it is not a second dependency resolution. Use the root build/plan/deploy commands rather than invoking those CLI operations directly inside the app. If a hard interruption leaves the derived file behind, remove `apps/investment-decisions/yarn.lock` before the next operation.
-
-The app limits dependency hoisting to its workspace because Twenty's client generator expects `twenty-client-sdk` in the app's own `node_modules`.
-
-For an explicitly approved manual API check, `yarn decision:exec --payload @payload.json --json` invokes the deployed decision function as the signed-in user. This is a write operation: use clearly labelled synthetic subjects, never a real founder as verification.
-
-## Workspace access and deployment
-
-Authenticate locally when needed:
-
-```sh
-yarn twenty auth login --url https://boldcap.twenty.com --name boldcap --use
-yarn twenty auth status --remote boldcap
-yarn plan
-yarn deploy
-```
-
-`plan` builds and previews remote metadata changes without applying them. `deploy` runs `check`, then applies only `apps/investment-decisions` to the `boldcap` remote. Both preserve remote entities with `--no-prune`; deletion auto-approval is not enabled. Review the plan before deployment. These root commands deliberately reject app path and remote overrides.
-
-Twenty CLI credentials remain in its local configuration. Do not copy tokens into the repository or front components. The decision flow requires no external-source credentials.
+For fnm, use `fnm use` in place of `nvm use`. The root lockfile covers the active packages. Local workspace dependencies use `workspace:*`. `yarn check` runs type checking and lint.
 
 ## Person enrichment
 
 Call `enrichPeople` from `@boldcap/research` on the server and supply `PARALLEL_API_KEY` through server-side configuration. Each row can use any combination of name, LinkedIn URL, X or GitHub handle or profile URL, personal website, and company as an identity hint. Use `handle` when the platform is unknown. The function returns one result per input in the same order, with identity status, findings, conflicts, and available citations and confidence.
-
-### Run enrichment from Twenty
-
-Set **Parallel API key** in **Settings → Apps → Investment Decisions → Variables** in the Boldcap workspace. Open a Person, choose **Enrich Person**, and start research. The background job saves one entry to the Person’s native **Notes** tab, then fills eligible profile fields. Reopen the action to see the outcome. Reopening an older, saved result also queues writeback using the research previously retained for that result.
-
-For batch submission, run the commands below from the repo root with a signed-in `boldcap` CLI remote. Replace `PERSON_UUID` with the ID from a Twenty Person record URL.
-
-```sh
-yarn enrichment --payload '{"action":"queue","personIds":["PERSON_UUID"]}' --json
-yarn enrichment --payload '{"action":"status","personIds":["PERSON_UUID"]}' --json
-```
-
-Queue and status accept up to 20 Person IDs. The job starts on demand and checks Parallel in the background about once a minute for up to 15 minutes. It records the attempt before submitting, so an uncertain submission or a failed run cannot automatically resubmit the person. A blank Personal Website has no effect on retry eligibility.
-
-Writeback requires a high-confidence identity match and a high-confidence, cited, undisputed value for each blank field. Eligible fields are `name`, `jobTitle`, `linkedInUrl`, `x`, `github`, and `websiteUrl`. Existing values are preserved. The app moves the Person to **Enriched** when it fills a field. The note records identity status, conflicts, additional findings, and source links and confidence where available. Ambiguous or unresolved results save a note only. The status response includes `noteId` and `filledFields` when writeback completes.
 
 ## Delivery direction
 

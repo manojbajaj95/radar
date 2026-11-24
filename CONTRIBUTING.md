@@ -13,18 +13,18 @@ Present one concrete action for approval. State the problem, intended changes, e
 - Follow the user's breadth-first direction: connect a simple working workflow before deepening individual features.
 - Deliver one approved, independently verifiable scope at a time.
 - Add only the objects, packages, and infrastructure needed for the current capability.
-- Keep domain logic separate from Twenty SDK types and persistence mappings.
+- Keep domain logic separate from UI and persistence code.
 - Use supported APIs and verify their contracts against the selected versions.
 - Preserve evidence, decision history, partner attribution, and uncertainty.
 - Require partner approval for investment decisions, fund policy changes, and model promotions.
 
 ## Development setup
 
-Use Node 26.8.1 and Yarn 4.18.1 through Corepack. From the repository root, run `yarn install --immutable`, then `yarn check`. See [README.md](README.md) for authentication and deployment commands.
+Use Node 26.8.1 and Yarn 4.18.1 through Corepack. From the repository root, run `yarn install --immutable`, then `yarn check`. See [README.md](README.md) for the Scout and ingestion commands.
 
-Maintain one root lockfile. Add reusable code under `packages/` and reference it using `workspace:*`. Keep local domain dependencies in the Twenty app's `devDependencies` so the SDK bundles their source rather than asking the cloud runtime to install workspace packages.
+Maintain one lockfile for the active workspace. Add reusable code under `packages/` and reference it using `workspace:*`.
 
-`apps/investment-decisions` is the deployment target. `apps/twenty` is an incomplete imported baseline and must not be applied. Run `yarn plan` and inspect the changes before `yarn deploy`; both use `--no-prune` against the named `boldcap` remote.
+The previous Twenty integration and its Next.js client are outside the active workspace and available under `apps/` for migration reference.
 
 Do not commit credentials, private source documents, or unapproved fund data. Use redacted or synthetic data for development. Document required environment variable names with empty or safe example values.
 

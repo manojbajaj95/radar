@@ -11,20 +11,15 @@
 
 ## Architecture
 
-- Use Twenty as the CRM, primary UI, permission system, and initial trigger runtime.
-- Keep Twenty SDK imports and record mappings in the Twenty App and adapters.
+- Keep Radar standalone. Prioritize the Scout CLI and local SQLite ingestion. Use the existing Next.js app for future UI work.
 - Keep reusable domain logic in independent TypeScript packages with explicit inputs and dependencies.
-- Use supported Twenty APIs. Do not write directly to undocumented Twenty tables.
-- Use root Yarn workspace commands. `apps/investment-decisions` is deployable; `apps/twenty` is a partial imported baseline and must not be applied. Preserve `--no-prune` on metadata plans and deployments.
+- Use root Yarn workspace commands for the active packages. The previous Twenty integration and its Next.js client are retained as migration references under `apps/`.
 - Add packages and data objects only when the current capability requires them.
-- Verify the selected Twenty release, SDK compatibility, workspace bundling, and runtime limits before relying on them.
-- Add separate storage, workers, or UI only for a measured requirement that the supported Twenty extension cannot meet.
 
-## Scout and Founder Review
+## Scout
 
 - Scout discovers candidate leads from public sources and returns the evidence links. Keep source adapters and discovery commands in `packages/scout`. Run them with `yarn workspace @boldcap/scout <source>`. ICML and NeurIPS use annual editions selected by conference year.
-- Scout discovery runs on demand and requires neither profile enrichment nor CRM access. Founder Review uses the shared Scout adapters to browse leads and passes the discovery evidence into profile review when a user selects a candidate.
-- Founder Review's `scout-import` CLI supports the arXiv and Hugging Face enrichment and approved CRM import workflow. Keep conference discovery in the Scout CLI.
+- Scout discovery runs on demand and returns signals with the people associated with each signal. Ingest the output explicitly through `@boldcap/ingestion`. Keep conference discovery in the Scout CLI.
 
 ## Evidence and human authority
 
