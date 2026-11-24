@@ -23,6 +23,19 @@ Memory extraction/retrieval, thesis scoring, feedback processing, monitoring, an
 
 Manually verified on 18 November 2026: Person and Deal saves, actor/time/rationale readback, retry without duplicate decisions, and a complete browser save. The browser check caught and resolved sandbox incompatibilities in the decision picker and UUID generation. This verifies the signed-in user's flow; broader role isolation and scheduled/long-running execution remain unverified.
 
+## Local Scout ingestion
+
+Run these commands from the repository root:
+
+```sh
+yarn workspace @boldcap/scout arxiv | yarn workspace @boldcap/ingestion ingest
+yarn workspace @boldcap/ingestion review --limit 10
+```
+
+Scout fetches JSON on demand. The explicit ingest command saves it to `.local/radar.sqlite`. Pass a JSON file to `ingest` to replay a saved batch, or use `--db path` on either command to select another database.
+
+Ingestion matches GitHub, LinkedIn, and ORCID profile links by their normalized identifiers. It links observations to existing People and creates a Person with status `new` when a recognized identifier has no owner. Each source observation stays with its signal. Name-only observations and profiles whose identifiers point to different People appear in the read-only review queue. Use `review --signal <url>` to inspect the evidence for a particular result.
+
 ## Development setup
 
 Use Node **26.8.1**, Corepack, and Yarn **4.18.1**. The CLI, Twenty SDK, client SDK, and UI are pinned to **2.59.0**. With Node installed through your version manager:

@@ -476,6 +476,16 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@boldcap/ingestion@workspace:packages/ingestion":
+  version: 0.0.0-use.local
+  resolution: "@boldcap/ingestion@workspace:packages/ingestion"
+  dependencies:
+    "@boldcap/domain": "workspace:*"
+    "@types/node": "npm:26.6.6"
+    typescript: "npm:5.9.3"
+  languageName: unknown
+  linkType: soft
+
 "@boldcap/research@workspace:*, @boldcap/research@workspace:packages/research":
   version: 0.0.0-use.local
   resolution: "@boldcap/research@workspace:packages/research"
@@ -2358,7 +2368,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/node@npm:*":
+"@types/node@npm:*, @types/node@npm:26.6.6":
   version: 26.6.6
   resolution: "@types/node@npm:26.6.6"
   dependencies:

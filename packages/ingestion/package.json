@@ -1,0 +1,19 @@
+{
+  "name": "@boldcap/ingestion",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "ingest": "node src/cli.ts ingest",
+    "review": "node src/cli.ts review",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@boldcap/domain": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "typescript": "5.9.3"
+  }
+}
