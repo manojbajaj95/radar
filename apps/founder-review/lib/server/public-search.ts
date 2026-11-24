@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { Source } from "@/lib/review";
 import { reviewModel } from "./model";
 import { RequestError } from "./request";
-import { publicUrl } from "./twenty";
+import { publicUrl } from "./public-url";
 
 const searchResponse = z.object({
   results: z.array(z.object({

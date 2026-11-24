@@ -2,7 +2,7 @@ import Link from "next/link";
 
 const sections = [
   { href: "/", label: "Founder Review" },
-  { href: "/founders", label: "Founders" },
+  { href: "/people", label: "People" },
 ] as const;
 
 export function AppHeader({ active }: { active: typeof sections[number]["href"] }) {

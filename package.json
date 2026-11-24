@@ -9,11 +9,13 @@
     "node": "26.8.1"
   },
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "apps/founder-review"
   ],
   "scripts": {
-    "typecheck": "yarn workspace @boldcap/domain typecheck && yarn workspace @boldcap/research typecheck && yarn workspace @boldcap/scout typecheck && yarn workspace @boldcap/ingestion typecheck",
-    "lint": "oxlint --deny-warnings -c .oxlintrc.json packages",
+    "dev": "yarn workspace founder-review dev",
+    "typecheck": "yarn workspace @boldcap/domain typecheck && yarn workspace @boldcap/research typecheck && yarn workspace @boldcap/scout typecheck && yarn workspace @boldcap/ingestion typecheck && yarn workspace founder-review typecheck",
+    "lint": "oxlint --deny-warnings -c .oxlintrc.json packages apps/founder-review/app apps/founder-review/components apps/founder-review/lib apps/founder-review/scripts",
     "check": "yarn typecheck && yarn lint"
   },
   "devDependencies": {

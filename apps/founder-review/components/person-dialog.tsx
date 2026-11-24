@@ -1,0 +1,33 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState, type ReactNode } from "react";
+
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+
+export function PersonDialog({ name, closeHref, triggerId, children }: {
+  name: string;
+  closeHref: string;
+  triggerId?: string;
+  children: ReactNode;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(true);
+
+  return (
+    <Dialog open={open} onOpenChange={(nextOpen) => {
+      setOpen(nextOpen);
+      if (!nextOpen) router.replace(closeHref, { scroll: false });
+    }}>
+      <DialogContent className="radar-dialog p-5 sm:p-8" finalFocus={() => (
+        (triggerId ? document.getElementById(triggerId) : null) ?? document.getElementById("people-title")
+      )}>
+        <DialogTitle className="pr-10 font-heading text-3xl leading-tight break-words text-balance sm:text-4xl">
+          {name}
+        </DialogTitle>
+        <DialogDescription className="sr-only">Saved profile details and Scout evidence.</DialogDescription>
+        {children}
+      </DialogContent>
+    </Dialog>
+  );
+}

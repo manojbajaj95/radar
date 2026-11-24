@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Founder Review · Boldcap",
-  description: "Research founders and review proposed updates to Twenty.",
+  title: "Boldcap Radar",
+  description: "Research people and review the evidence behind their records.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

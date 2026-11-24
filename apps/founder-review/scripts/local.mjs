@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
+import { resolve } from "node:path";
 import { loadEnvFile } from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -11,9 +12,9 @@ for (const url of [new URL("../.env.local", import.meta.url), new URL("../../../
 }
 const mode = process.argv[2];
 const require = createRequire(import.meta.url);
-const twentyCli = fileURLToPath(new URL("./dist/cli.cjs", pathToFileURL(require.resolve("twenty/package.json"))));
+const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 if (mode === "scout-import") {
-  process.env.TWENTY_CLI_ENTRY = twentyCli;
+  process.env.TWENTY_CLI_ENTRY ||= fileURLToPath(new URL("./dist/cli.cjs", pathToFileURL(require.resolve("twenty/package.json"))));
   const { runScoutImport } = await import("./scout-import.ts");
   await runScoutImport(process.argv.slice(3));
 } else {
@@ -27,7 +28,7 @@ if (mode === "scout-import") {
       ...process.env,
       FOUNDER_REVIEW_URL: `http://127.0.0.1:${port}`,
       REVIEW_SIGNING_SECRET: process.env.REVIEW_SIGNING_SECRET || randomBytes(32).toString("base64url"),
-      TWENTY_CLI_ENTRY: twentyCli,
+      RADAR_DB_PATH: resolve(repoRoot, process.env.RADAR_DB_PATH || ".local/radar.sqlite"),
     },
   });
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));

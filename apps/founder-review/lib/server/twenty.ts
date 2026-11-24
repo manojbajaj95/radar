@@ -1,8 +1,9 @@
-import { isIP } from "node:net";
-
 import type { CompanyCandidate, FounderProfile, FounderSubject } from "@/lib/review";
+import { publicUrl } from "./public-url.ts";
 import { RequestError } from "./request.ts";
 import { twenty } from "./twenty-cli.ts";
+
+export { publicUrl } from "./public-url.ts";
 
 type Link = { primaryLinkUrl: string | null; secondaryLinks?: { url: string }[] | null };
 export type CrmPerson = {
@@ -166,19 +167,7 @@ export function nameOf(person: CrmPerson) {
   return [person.name.firstName, person.name.lastName].filter(Boolean).join(" ");
 }
 
-export function publicUrl(value: string | null | undefined) {
-  if (!value) return null;
-  try {
-    const url = new URL(value);
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password ||
-      !url.hostname.includes(".") || isIP(url.hostname) || /\.(local|internal|localhost)$/.test(url.hostname)) return null;
-    url.hash = "";
-    url.search = "";
-    return url.href;
-  } catch {
-    return null;
-  }
-}
+
 
 export function domainOf(value: string | null | undefined) {
   const url = publicUrl(value);

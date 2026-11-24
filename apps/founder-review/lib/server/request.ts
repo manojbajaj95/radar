@@ -15,7 +15,7 @@ export function env(name: string) {
   return value;
 }
 
-export function assertLocal(request: Request, allowRead = false) {
+export function assertLocal(request: { headers: Pick<Headers, "get"> }, allowRead = false) {
   const url = new URL(env("FOUNDER_REVIEW_URL"));
   const origin = request.headers.get("origin");
   const site = request.headers.get("sec-fetch-site");

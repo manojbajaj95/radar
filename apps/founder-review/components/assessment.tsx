@@ -1,31 +1,10 @@
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { actionLabels, type FounderProfile, type PreviewRecord } from "@/lib/review";
+import { actionLabels, type FounderProfile } from "@/lib/review";
 import type { LegacyProfile } from "@/lib/chat";
 
 function references(ids: string[], sourcePrefix: string) {
-  return [...new Set(ids)].map((id) => <a key={id} href={`#${sourcePrefix}-${id}`} className="ml-1 text-xs font-medium text-[#46634d] underline underline-offset-2">[{id}]</a>);
-}
-
-export function Target({ label, target, sourcePrefix }: { label: string; target: PreviewRecord; sourcePrefix: string }) {
-  return (
-    <li className="rounded-lg border border-[#e5e9e0] bg-white p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-sm font-medium">{label} · {target.name}</span>
-        <Badge variant="outline">{target.operation}</Badge>
-      </div>
-      {target.fields.length > 0 && (
-        <dl className="mt-2 space-y-1 text-sm">
-          {target.fields.map((field) => (
-            <div key={field.label} className="flex flex-wrap gap-x-2">
-              <dt className="text-[#5b6659]">{field.label}</dt>
-              <dd className="min-w-0 break-all">{field.value}{field.sourceId && references([field.sourceId], sourcePrefix)}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-    </li>
-  );
+  return [...new Set(ids)].map((id) => <a key={id} href={`#${sourcePrefix}-${id}`} className="ml-1 text-xs font-medium text-primary underline underline-offset-2">[{id}]</a>);
 }
 
 function legacyProfile(result: LegacyProfile): FounderProfile {
@@ -63,25 +42,25 @@ export function Assessment({ result, sourcePrefix }: { result: FounderProfile | 
   const { personalDetails, companyDetails, aiAssessment, sources } = "personalDetails" in result ? result : legacyProfile(result);
   const { summary, highlights, careerPeaks, lows, recommendation } = aiAssessment;
   return (
-    <Card className="rounded-2xl bg-white">
+    <Card className="rounded-2xl bg-card">
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <CardTitle className="text-xl tracking-tight">{personalDetails.name.value}{references(personalDetails.name.sourceIds, sourcePrefix)}</CardTitle>
             {companyDetails && <CardDescription className="mt-1">{companyDetails.name.value}{references(companyDetails.name.sourceIds, sourcePrefix)}</CardDescription>}
           </div>
-          <Badge className="rounded-full bg-[#e6ede1] px-3 text-[#314936]">{actionLabels[recommendation.action]}</Badge>
+          <Badge className="rounded-full bg-accent px-3 text-accent-foreground">{actionLabels[recommendation.action]}</Badge>
         </div>
       </CardHeader>
       <CardContent className="space-y-6 text-sm leading-relaxed">
-        <section className="rounded-xl bg-[#eef3eb] p-4">
-          <h3 className="font-semibold">Recommendation</h3>
+        <section className="rounded-xl bg-accent p-4">
+          <h3 className="font-semibold">AI recommendation</h3>
           <p className="mt-1">{recommendation.reason}{references(recommendation.sourceIds, sourcePrefix)}</p>
           <p className="mt-2"><strong>Next step</strong> · {recommendation.nextStep}</p>
         </section>
         <section>
           <h3 className="font-semibold">Summary</h3>
-          <p className="mt-1">{summary}</p>
+          <p className="mt-1">{summary}{references(aiAssessment.summarySourceIds ?? [], sourcePrefix)}</p>
         </section>
         <div className="grid gap-4 sm:grid-cols-2">
           <section>
@@ -125,14 +104,14 @@ export function Assessment({ result, sourcePrefix }: { result: FounderProfile | 
           </ul>
         </section>}
         {sources.length > 0 && (
-          <section className="border-t border-[#e5e9e0] pt-4">
+          <section className="border-t border-border pt-4">
             <h3 className="font-semibold">Sources</h3>
             <ul className="mt-2 space-y-2">
               {sources.map((source) => (
-                <li key={source.id} id={`${sourcePrefix}-${source.id}`} className="scroll-mt-5 rounded-sm target:bg-[#eef3eb]">
-                  <span className="mr-1.5 text-xs text-[#5b6659]">[{source.id}]</span>
+                <li key={source.id} id={`${sourcePrefix}-${source.id}`} className="scroll-mt-5 rounded-sm target:bg-accent">
+                  <span className="mr-1.5 text-xs text-muted-foreground">[{source.id}]</span>
                   {source.url ? <a className="underline underline-offset-2" href={source.url} target="_blank" rel="noreferrer">{source.label || source.url}</a> : source.label}
-                  {source.excerpt && <p className="mt-0.5 line-clamp-3 text-xs text-[#5b6659]">{source.excerpt}</p>}
+                  {source.excerpt && <p className="mt-0.5 line-clamp-3 text-xs text-muted-foreground">{source.excerpt}</p>}
                 </li>
               ))}
             </ul>

@@ -4,9 +4,9 @@ import { z } from "zod";
 
 import { founderProfileInputSchema, type FounderProfile, type Source } from "@/lib/review";
 import { publicSearch } from "./public-search";
-import { buildFounderProfile, lookupFounder, prepareFounderReview } from "./research";
+import { lookupRadarPerson, prepareRadarReview } from "./radar-review";
+import { buildFounderProfile } from "./research";
 import { RequestError } from "./request";
-import { linkValue, nameOf, publicUrl } from "./twenty";
 
 const searchInputSchema = z.object({
   queries: z.array(z.string().trim().min(2).max(160)).min(1).max(3),
@@ -25,7 +25,7 @@ export function chatTools(supplied: Source[], signal: AbortSignal) {
   let lookupStarted = false;
   let proposalStarted = false;
   let profile: FounderProfile | undefined;
-  let matches: Awaited<ReturnType<typeof lookupFounder>> | undefined;
+  let matches: Awaited<ReturnType<typeof lookupRadarPerson>> | undefined;
 
   const tools = {
     searchWeb: tool({
@@ -68,49 +68,38 @@ export function chatTools(supplied: Source[], signal: AbortSignal) {
         return { profile };
       },
     }),
-    lookupTwenty: tool({
-      description: "Look up existing Twenty Person and Company matches. The tool reads the CRM and reports ambiguity without changing records.",
+    lookupRadarPerson: tool({
+      description: "Check local Radar People for a public profile identifier match. This tool only reads SQLite.",
       inputSchema: z.object({}),
-      async execute() {
-        if (lookupStarted) return { error: "Twenty has already been checked for this review." };
+      execute() {
+        if (lookupStarted) return { error: "Radar has already checked for this person." };
         if (!profile || profile.aiAssessment.recommendation.action === "NEEDS_RESEARCH") return { error: "A supported founder profile is required first." };
         lookupStarted = true;
         try {
-          matches = await lookupFounder(profile);
-          const { person, companyRecord, ambiguous } = matches;
-          return {
-            ambiguous,
-            person: person ? { name: nameOf(person), role: person.jobTitle, company: person.company?.name ?? null, linkedInUrl: publicUrl(linkValue(person.linkedinLink)) } : null,
-            company: companyRecord ? { name: companyRecord.name, website: publicUrl(linkValue(companyRecord.domainName)) } : null,
-          };
+          matches = lookupRadarPerson(profile);
+          return { match: matches };
         } catch (error) {
-          return toolError(error, "Twenty lookup could not finish.");
+          return toolError(error, "Radar could not check its People database.");
         }
       },
     }),
-    prepareCrmProposal: tool({
-      description: "Prepare proposed Twenty changes for the displayed profile using the completed CRM lookup. This tool cannot write to Twenty.",
+    prepareRadarReview: tool({
+      description: "Prepare a local proposal for saving the displayed review. This tool cannot write to SQLite.",
       inputSchema: z.object({}),
       async execute() {
         if (proposalStarted) return { error: "The proposal step has already run for this review." };
-        if (!profile || !matches || matches.ambiguous) return { error: "A completed, unambiguous Twenty lookup is required." };
+        if (!profile || !matches || (matches.kind !== "matched" && matches.kind !== "new")) {
+          return { error: "Resolve the Person match before preparing a proposal." };
+        }
         proposalStarted = true;
         try {
-          const assessment = await prepareFounderReview(profile, matches);
-          return { assessment };
+          return { proposal: await prepareRadarReview(profile, matches) };
         } catch (error) {
-          return toolError(error, "The CRM proposal could not be prepared.");
+          return toolError(error, "Radar could not prepare the review for approval.");
         }
       },
       toModelOutput({ output }) {
-        if ("error" in output) return { type: "json", value: { error: output.error } };
-        const { profile, preview } = output.assessment;
-        const { sources, ...details } = profile;
-        return { type: "json", value: {
-          ...details,
-          sources: sources.map(({ id, label, url }) => ({ id, label, url: url ?? null })),
-          hasProposal: Boolean(preview),
-        } };
+        return { type: "json", value: "error" in output ? { error: output.error } : { readyForApproval: true } };
       },
     }),
   };
@@ -118,8 +107,8 @@ export function chatTools(supplied: Source[], signal: AbortSignal) {
   function activeTools(): Array<keyof typeof tools> {
     if (!profile) return completed >= 2 ? ["searchWeb", "showFounderProfile"] : ["searchWeb"];
     if (profile.aiAssessment.recommendation.action === "NEEDS_RESEARCH" || proposalStarted) return [];
-    if (!lookupStarted) return ["lookupTwenty"];
-    return matches && !matches.ambiguous ? ["prepareCrmProposal"] : [];
+    if (!lookupStarted) return ["lookupRadarPerson"];
+    return matches?.kind === "matched" || matches?.kind === "new" ? ["prepareRadarReview"] : [];
   }
 
   return { tools, activeTools };

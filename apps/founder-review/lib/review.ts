@@ -132,3 +132,8 @@ export type SaveResult = {
   companyUrl: string | null;
   noteUrl: string;
 };
+
+export type RadarReviewProposal = {
+  target: { id: string; name: string; create: boolean };
+  token: string;
+};

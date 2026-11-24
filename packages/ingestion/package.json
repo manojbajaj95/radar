@@ -4,6 +4,12 @@
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
+  "exports": {
+    "./people": "./src/people.ts",
+    "./founder-reviews": "./src/founder-reviews.ts",
+    "./signals": "./src/signals.ts",
+    "./scout-ingestion": "./src/scout-ingestion.ts"
+  },
   "scripts": {
     "ingest": "node src/cli.ts ingest",
     "review": "node src/cli.ts review",

@@ -7,16 +7,18 @@ function key() {
   return createHash("sha256").update("founder-review:v1:").update(env("REVIEW_SIGNING_SECRET")).digest();
 }
 
-export async function seal<T extends object>(value: T, email: string, kind: "approval" | "crm-approval") {
+type ApprovalKind = "approval" | "crm-approval" | "radar-review";
+
+export async function seal<T extends object>(value: T, subject: string, kind: ApprovalKind) {
   return new EncryptJWT({ value }).setProtectedHeader({ alg: "dir", enc: "A256GCM" })
-    .setAudience(kind).setSubject(email).setIssuedAt().setExpirationTime("2h")
+    .setAudience(kind).setSubject(subject).setIssuedAt().setExpirationTime("2h")
     .encrypt(key());
 }
 
-export async function open<T>(token: string, email: string, kind: "approval" | "crm-approval"): Promise<T> {
+export async function open<T>(token: string, subject: string, kind: ApprovalKind): Promise<T> {
   const secret = key();
   try {
-    const { payload } = await jwtDecrypt(token, secret, { audience: kind, subject: email, keyManagementAlgorithms: ["dir"], contentEncryptionAlgorithms: ["A256GCM"] });
+    const { payload } = await jwtDecrypt(token, secret, { audience: kind, subject, keyManagementAlgorithms: ["dir"], contentEncryptionAlgorithms: ["A256GCM"] });
     if (!payload.value || typeof payload.value !== "object") throw new Error("Missing review");
     return payload.value as T;
   } catch {

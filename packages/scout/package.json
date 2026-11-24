@@ -18,6 +18,7 @@
     "./hugging-face-papers": "./src/sources/hugging-face-papers.ts",
     "./hugging-face-paper-candidate": "./src/hugging-face-paper-candidate.ts",
     "./result": "./src/result.ts",
+    "./source-catalog": "./src/source-catalog.ts",
     "./trendshift": "./src/sources/trendshift.ts",
     "./trendshift-candidate": "./src/trendshift-candidate.ts"
   },

@@ -31,15 +31,15 @@ function projectDetails(candidate: Exclude<ScoutCandidate, PaperCandidate>) {
   if (isHackerNews(candidate)) {
     return <>
       <a className={`text-sm ${link}`} href={candidate.projectUrl} target="_blank" rel="noreferrer">Project</a>
-      <p className="mt-1 text-xs text-[#53614f]">{candidate.postedAt.slice(0, 10)} UTC · {candidate.points} points · {candidate.comments} comments</p>
+      <p className="mt-1 text-xs text-muted-foreground">{candidate.postedAt.slice(0, 10)} UTC · {candidate.points} points · {candidate.comments} comments</p>
     </>;
   }
   if (isTrendshift(candidate)) {
-    return <p className="text-sm text-[#53614f]"><a className={link} href={`${githubOrigin}/${candidate.repository}`} target="_blank" rel="noreferrer">GitHub</a> · {candidate.topic} · Checked {candidate.observedAt.slice(0, 10)} UTC</p>;
+    return <p className="text-sm text-muted-foreground"><a className={link} href={`${githubOrigin}/${candidate.repository}`} target="_blank" rel="noreferrer">GitHub</a> · {candidate.topic} · Checked {candidate.observedAt.slice(0, 10)} UTC</p>;
   }
   return <>
-    <p className="mt-1 text-xs text-[#53614f]">{candidate.starsToday.toLocaleString("en-US")} stars today · Checked {candidate.observedAt.slice(0, 10)} UTC</p>
-    {candidate.historyFrom && <p className="mt-1 text-xs text-[#53614f]">First recorded Daily Trending appearance · History checked since {candidate.historyFrom}</p>}
+    <p className="mt-1 text-xs text-muted-foreground">{candidate.starsToday.toLocaleString("en-US")} stars today · Checked {candidate.observedAt.slice(0, 10)} UTC</p>
+    {candidate.historyFrom && <p className="mt-1 text-xs text-muted-foreground">First recorded Daily Trending appearance · History checked since {candidate.historyFrom}</p>}
   </>;
 }
 
@@ -59,11 +59,11 @@ function PaperResult({ paper, result, disabled, onReview }: { paper: PaperCandid
   return <li className="space-y-2 py-3 last:pb-0">
     <div className="min-w-0 break-words">
       <a className={`font-medium ${link}`} href={result.signal.url} target="_blank" rel="noreferrer">{paper.title}</a>
-      <p className="text-sm text-[#53614f]">{listedAuthors.join(", ") || "No public authors listed"}{moreAuthors > 0 && ` and ${moreAuthors} more`}</p>
-      <p className="mt-1 text-xs text-[#53614f]">{metadata}</p>
+      <p className="text-sm text-muted-foreground">{listedAuthors.join(", ") || "No public authors listed"}{moreAuthors > 0 && ` and ${moreAuthors} more`}</p>
+      <p className="mt-1 text-xs text-muted-foreground">{metadata}</p>
     </div>
     {result.people.length > 0 && <div className="flex flex-wrap items-center gap-2">
-      <select aria-label={`Author of ${paper.title}`} className="h-8 min-w-0 max-w-full rounded-md border bg-white px-2 text-sm" value={authorIndex} disabled={disabled} onChange={(event) => setAuthorIndex(event.target.value)}>
+      <select aria-label={`Author of ${paper.title}`} className="h-8 min-w-0 max-w-full rounded-md border bg-card px-2 text-sm" value={authorIndex} disabled={disabled} onChange={(event) => setAuthorIndex(event.target.value)}>
         <option value="">Choose an author</option>
         {result.people.map(({ name }, index) => <option key={index} value={index}>{name}</option>)}
       </select>
@@ -142,12 +142,12 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
   }
 
   return (
-    <section aria-labelledby="scout-title" className="space-y-3 rounded-2xl border border-[#dfe4db] bg-white p-4">
+    <section aria-labelledby="scout-title" className="space-y-3 rounded-2xl border border-border bg-card p-4">
       <h2 id="scout-title" className="font-semibold">Scout</h2>
       <form onSubmit={load} className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-sm font-medium">
           Source
-          <select className="h-8 rounded-md border bg-white px-2" value={source} disabled={loading || disabled} onChange={(event) => {
+          <select className="h-8 rounded-md border bg-card px-2" value={source} disabled={loading || disabled} onChange={(event) => {
             setSource(event.target.value as keyof typeof sources);
             setResults(null);
             setError("");
@@ -157,7 +157,7 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
         </label>
         {source === "trendshift" && <label className="grid min-w-0 flex-1 gap-1 text-sm font-medium">
           Topic slug
-          <input className="h-8 rounded-md border bg-white px-2" placeholder="e.g. llm-inference" pattern="[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*" maxLength={80} required value={topic} disabled={loading || disabled} onChange={(event) => changeTopic(event.target.value)} />
+          <input className="h-8 rounded-md border bg-card px-2" placeholder="e.g. llm-inference" pattern="[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*" maxLength={80} required value={topic} disabled={loading || disabled} onChange={(event) => changeTopic(event.target.value)} />
         </label>}
         {isArxivSource && <fieldset className="flex flex-wrap gap-x-3 gap-y-1" disabled={loading || disabled}>
           <legend className="mb-1 text-sm font-medium">Areas of interest</legend>
@@ -173,7 +173,7 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
         </fieldset>}
         {isHuggingFaceSource && <label className="grid gap-1 text-sm font-medium">
           Edition date
-          <input type="date" className="h-8 rounded-md border bg-white px-2" value={editionDate ?? huggingFaceToday()} disabled={loading || disabled} onChange={(event) => {
+          <input type="date" className="h-8 rounded-md border bg-card px-2" value={editionDate ?? huggingFaceToday()} disabled={loading || disabled} onChange={(event) => {
             setEditionDate(event.target.value);
             setResults(null);
             setError("");
@@ -181,7 +181,7 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
         </label>}
         {isConferenceSource && <label className="grid gap-1 text-sm font-medium">
           Conference year
-          <input className="h-8 w-24 rounded-md border bg-white px-2" inputMode="numeric" pattern="20[0-9]{2}" maxLength={4} required value={conferenceYear} disabled={loading || disabled} onChange={(event) => {
+          <input className="h-8 w-24 rounded-md border bg-card px-2" inputMode="numeric" pattern="20[0-9]{2}" maxLength={4} required value={conferenceYear} disabled={loading || disabled} onChange={(event) => {
             setConferenceYear(event.target.value);
             setResults(null);
             setError("");
@@ -192,7 +192,7 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
       {source === "trendshift" && <div className="flex flex-wrap gap-2" role="group" aria-label="Trendshift topic presets">
         {trendshiftTopics.map((preset) => <Button key={preset} type="button" variant={topic === preset ? "secondary" : "outline"} aria-pressed={topic === preset} disabled={loading || disabled} onClick={() => changeTopic(preset)}>{preset}</Button>)}
       </div>}
-      <p className="text-xs text-[#53614f]">
+      <p className="text-xs text-muted-foreground">
         <a className={link} href={isConferenceSource && conferenceYearSchema.safeParse(conferenceYear).success ? conferenceCatalogUrl(source, conferenceYear) : current.url} target="_blank" rel="noreferrer">{current.label}</a>
         {source === "hacker-news" && " · Launch HN this week and Show HN in the past 24 hours"}
         {isArxivSource && (results?.editionDate
@@ -200,8 +200,8 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
           : ` · Up to ${arxivResultLimit} new papers from the latest edition`)}
         {isHuggingFaceSource && editionDate === "" && " · Leave the date blank for today’s edition"}
       </p>
-      {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
-      {entries?.length === 0 && <p role="status" className="text-sm text-[#53614f]">{current.empty}</p>}
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {entries?.length === 0 && <p role="status" className="text-sm text-muted-foreground">{current.empty}</p>}
       {Boolean(entries?.length) && <div className="flex gap-2" role="group" aria-label="Scout results view">
         <Button type="button" variant={view === "signals" ? "secondary" : "outline"} aria-pressed={view === "signals"} onClick={() => setView("signals")}>Signals</Button>
         <Button type="button" variant={view === "people" ? "secondary" : "outline"} aria-pressed={view === "people"} onClick={() => setView("people")}>People</Button>
@@ -209,12 +209,12 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
       {view === "signals" && matchingPapers && Boolean(entries?.length) && <div className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-sm font-medium">
           Filter by title or author
-          <input type="search" className="h-8 rounded-md border bg-white px-2" value={paperSearch} onChange={(event) => {
+          <input type="search" className="h-8 rounded-md border bg-card px-2" value={paperSearch} onChange={(event) => {
             setPaperSearch(event.target.value);
             setPaperPage(0);
           }} />
         </label>
-        <p role="status" className="text-sm text-[#53614f]">{matchingPapers.length
+        <p role="status" className="text-sm text-muted-foreground">{matchingPapers.length
           ? `${firstPaper + 1}–${Math.min(firstPaper + conferencePageSize, matchingPapers.length)} of ${matchingPapers.length} papers`
           : "No matching papers."}</p>
         {matchingPapers.length > conferencePageSize && <>
@@ -222,7 +222,7 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
           <Button type="button" variant="outline" disabled={firstPaper + conferencePageSize >= matchingPapers.length} onClick={() => setPaperPage(paperPage + 1)}>Next</Button>
         </>}
       </div>}
-      {view === "signals" && Boolean(visibleSignals?.length) && <ul className="divide-y divide-[#e5e9e0] border-t border-[#e5e9e0]">
+      {view === "signals" && Boolean(visibleSignals?.length) && <ul className="divide-y divide-[#e5e9e0] border-t border-border">
         {visibleSignals?.map((result) => {
           const { signal, people } = result;
           const candidate = reviewCandidate(result);
@@ -247,7 +247,7 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
       </ul>}
       {view === "people" && Boolean(entries?.length) && (
         visiblePeople.length ? <>
-          <ul className="divide-y divide-[#e5e9e0] border-t border-[#e5e9e0]">
+          <ul className="divide-y divide-[#e5e9e0] border-t border-border">
             {visiblePeople.map(({ person, result, index }) => {
               const candidate = reviewCandidate(result, index);
               return <li key={`${result.signal.url}:${index}`} className="space-y-2 py-3 last:pb-0">
@@ -262,9 +262,9 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
           {peopleWithSignals.length > conferencePageSize && <div className="flex items-center gap-2">
             <Button type="button" variant="outline" disabled={!peoplePage} onClick={() => setPeoplePage(peoplePage - 1)}>Previous</Button>
             <Button type="button" variant="outline" disabled={firstPerson + conferencePageSize >= peopleWithSignals.length} onClick={() => setPeoplePage(peoplePage + 1)}>Next</Button>
-            <p role="status" className="text-sm text-[#53614f]">{firstPerson + 1}–{Math.min(firstPerson + conferencePageSize, peopleWithSignals.length)} of {peopleWithSignals.length} results</p>
+            <p role="status" className="text-sm text-muted-foreground">{firstPerson + 1}–{Math.min(firstPerson + conferencePageSize, peopleWithSignals.length)} of {peopleWithSignals.length} results</p>
           </div>}
-        </> : <p role="status" className="text-sm text-[#53614f]">No people were listed by this source.</p>
+        </> : <p role="status" className="text-sm text-muted-foreground">No people were listed by this source.</p>
       )}
     </section>
   );

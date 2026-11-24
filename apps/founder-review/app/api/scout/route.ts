@@ -7,6 +7,19 @@ import { collectHuggingFacePapers } from "@boldcap/scout/hugging-face-papers";
 import { collectTrendshift } from "@boldcap/scout/trendshift";
 
 import { assertLocal, failure, RequestError } from "@/lib/server/request";
+import { runScout } from "@/lib/server/scout-run";
+
+export const runtime = "nodejs";
+export const maxDuration = 300;
+
+export async function POST(request: Request) {
+  try {
+    assertLocal(request);
+    return Response.json(await runScout(request));
+  } catch (error) {
+    return failure(error, "Could not run Scout. Try again.");
+  }
+}
 
 export async function GET(request: Request) {
   try {
