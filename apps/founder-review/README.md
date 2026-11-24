@@ -4,9 +4,13 @@ A local Next.js chat for reviewing one founder at a time. Paste an intro, share 
 
 Open **Scout** and choose a source. **Hacker News** surfaces Launch HN posts from the past week and Show HN posts from the past 24 hours. **Trendshift** reads the public topic page for `llm-inference`, `ai-infrastructure`, or a topic slug you enter. **GitHub Trending** looks for first recorded daily appearances. Select **Review profile** to find the people and company behind a project. The review carries the discovery links and shows cited highlights and career peaks when evidence supports them. **New chat** returns to the shortlist.
 
+**Signals** shows each source item with the people it lists. **People** shows each person alongside the signal where Scout found them. The same person can appear more than once. Scout discovery is on demand and leaves identity matching to ingestion.
+
 **arXiv** lists up to 20 new papers from the latest dated Computer Science edition. Choose among Machine Learning (`cs.LG`), Artificial Intelligence (`cs.AI`), Computation and Language (`cs.CL`), Computer Vision (`cs.CV`), Robotics (`cs.RO`), Distributed Computing (`cs.DC`), Cryptography and Security (`cs.CR`), and Software Engineering (`cs.SE`). A paper that matches several selected categories appears once. On days without a fresh announcement, the previous edition remains visible with its date. Choose an author and select **Review author** to start a review with the arXiv paper as evidence of authorship.
 
 **Hugging Face Daily Papers** lists papers in today’s edition by upvote count. Set **Edition date** to browse another day. The featured date is the date Hugging Face included the paper in Daily Papers. Choose **Review author** to include the Hugging Face paper link in Founder Review.
+
+**ICML** and **NeurIPS** use the conferences’ public accepted main-track catalogs, with 2026 as the default edition. Search the selected year by paper title or author. **Review author** starts a profile review with the paper’s OpenReview link when available, or its conference program link. For terminal discovery, use the [Scout workspace commands](../../README.md#current-implementation).
 
 ## Scout import from the terminal
 

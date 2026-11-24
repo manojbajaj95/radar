@@ -8,6 +8,8 @@
     ".": "./src/index.ts",
     "./arxiv": "./src/sources/arxiv.ts",
     "./arxiv-candidate": "./src/arxiv-candidate.ts",
+    "./conference-papers": "./src/sources/conference-papers.ts",
+    "./conference-paper-candidate": "./src/conference-paper-candidate.ts",
     "./github-prs": "./src/sources/github-prs.ts",
     "./github-trending": "./src/sources/github-trending.ts",
     "./github-trending-candidate": "./src/github-trending-candidate.ts",
@@ -15,6 +17,7 @@
     "./hacker-news-candidate": "./src/hacker-news-candidate.ts",
     "./hugging-face-papers": "./src/sources/hugging-face-papers.ts",
     "./hugging-face-paper-candidate": "./src/hugging-face-paper-candidate.ts",
+    "./result": "./src/result.ts",
     "./trendshift": "./src/sources/trendshift.ts",
     "./trendshift-candidate": "./src/trendshift-candidate.ts"
   },
@@ -25,9 +28,12 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "hacker-news": "node hacker-news.mjs",
     "hugging-face-papers": "node hugging-face-papers.mjs",
+    "icml": "node conference-papers.mjs icml",
+    "neurips": "node conference-papers.mjs neurips",
     "trendshift": "node trendshift.mjs"
   },
   "dependencies": {
+    "@boldcap/domain": "workspace:*",
     "parse5": "8.1.1",
     "zod": "4.6.7"
   },

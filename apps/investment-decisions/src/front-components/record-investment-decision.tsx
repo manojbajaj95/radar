@@ -6,7 +6,7 @@ import { enqueueSnackbar, useSelectedObjectMetadata, useSelectedRecordIds } from
 import { MainButton, LightButton } from 'twenty-ui/components/input';
 import { Textarea } from 'twenty-ui/primitives/input';
 import { useTheme } from 'twenty-ui/theme';
-import { DECISIONS, PERSON_DECISIONS, PERSON_STATUSES, PERSON_DECISION_STATUS, STAGES, type Deal, type Person, type DecisionKind, type PersonDecisionKind, type InvestmentDecision } from '@boldcap/domain';
+import { DECISIONS, PERSON_DECISIONS, PERSON_STATUSES, PERSON_DECISION_STATUS, STAGES, type Deal, type PersonForDecision, type DecisionKind, type PersonDecisionKind, type InvestmentDecision } from '@boldcap/domain';
 import { graphql } from '../adapters/twenty-decisions';
 
 type HistoryItem = InvestmentDecision & {
@@ -17,8 +17,8 @@ type HistoryConnection = {
   edges: { node: HistoryItem }[];
   pageInfo: { hasNextPage: boolean; endCursor: string | null };
 };
-type Subject = { type: 'person'; record: Person } | { type: 'deal'; record: Deal };
-type PersonRecord = Omit<Person, 'name'> & { name: { firstName: string; lastName: string } };
+type Subject = { type: 'person'; record: PersonForDecision } | { type: 'deal'; record: Deal };
+type PersonRecord = Omit<PersonForDecision, 'name'> & { name: { firstName: string; lastName: string } };
 type Context = { record: PersonRecord | Deal | null; investmentDecisions: HistoryConnection };
 const labelForStage = (stage: string | null) => STAGES.find(item => item.value === stage)?.label ?? stage ?? '';
 const labelForStatus = (status: string | null) => PERSON_STATUSES.find(item => item.value === status)?.label ?? status ?? '';

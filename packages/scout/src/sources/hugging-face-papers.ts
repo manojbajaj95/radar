@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   huggingFacePaperCandidateSchema, huggingFacePaperDateSchema, huggingFaceToday, type HuggingFacePaperCandidate,
 } from '@boldcap/scout/hugging-face-paper-candidate';
+import { paperResult } from '@boldcap/scout/result';
 
 const dailyPapersApi = 'https://huggingface.co/api/daily_papers';
 const feedSchema = z.array(z.object({ paper: z.unknown() }));
@@ -39,11 +40,13 @@ export async function collectHuggingFacePapers(date = huggingFaceToday(), signal
       paperId: id,
       title,
       upvotes,
-      authors: [...new Set(authors.filter(({ hidden }) => !hidden).map(({ name }) => name.trim()).filter(Boolean))],
+      authors: authors.filter(({ hidden }) => !hidden).map(({ name }) => name.trim()).filter(Boolean),
       featuredOn,
     });
     if (candidate.success && !candidates.has(id)) candidates.set(id, candidate.data);
   }
   if (feed.data.length && !candidates.size) throw new Error('Could not read the papers for the requested Hugging Face edition.');
-  return [...candidates.values()].sort((left, right) => right.upvotes - left.upvotes);
+  const observedAt = new Date().toISOString();
+  return [...candidates.values()].sort((left, right) => right.upvotes - left.upvotes)
+    .map((paper) => paperResult(paper, observedAt));
 }

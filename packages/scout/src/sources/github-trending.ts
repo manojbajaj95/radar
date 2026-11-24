@@ -1,5 +1,7 @@
 import { z } from 'zod';
-import { githubTrendingCandidateSchema, trendingUrl, type GitHubTrendingCandidate } from '@boldcap/scout/github-trending-candidate';
+import type { SignalWithPeople } from '@boldcap/domain/signal';
+import { githubOrigin, githubTrendingCandidateSchema, trendingArchiveUrl, trendingUrl } from '@boldcap/scout/github-trending-candidate';
+import { accountPerson } from '@boldcap/scout/result';
 
 const archiveApi = 'https://gitstock.org/api/v1/github/trending';
 const githubApi = 'https://api.github.com';
@@ -29,7 +31,7 @@ function trendingRepositories(html: string, observedAt: string): TrendingReposit
     const owner = repository.split('/')[0].toLowerCase();
     const developers = Array.from(article.matchAll(/<a\b[^>]*\bdata-hovercard-type="user"[^>]*\bhref="\/([a-z\d-]+)"/gi), ([, login]) => login);
     const starsToday = Number(stars.replaceAll(',', ''));
-    const validDevelopers = [...new Set(developers)].filter((login) => !automationLogins.test(login) &&
+    const validDevelopers = [...new Set(developers.map((login) => login.toLowerCase()))].filter((login) => !automationLogins.test(login) &&
       githubTrendingCandidateSchema.safeParse({ login, repository, starsToday, observedAt }).success);
     validDevelopers.sort((left, right) => Number(right.toLowerCase() === owner) - Number(left.toLowerCase() === owner));
     repositories.push({ repository, starsToday, developers: validDevelopers });
@@ -90,26 +92,36 @@ async function firstRecordedRepositories(repositories: TrendingRepository[], tod
   return eligible;
 }
 
-export async function collectGitHubTrending(signal?: AbortSignal, limit = 5): Promise<GitHubTrendingCandidate[]> {
+export async function collectGitHubTrending(signal?: AbortSignal, limit = 5): Promise<SignalWithPeople[]> {
   const response = await fetchSource(trendingUrl, signal);
   if (!response.ok) throw new Error('GitHub Trending is temporarily unavailable. Try again.');
 
   const html = await response.text();
   const observedAt = new Date().toISOString();
   const repositories = await firstRecordedRepositories(trendingRepositories(html, observedAt), observedAt.slice(0, 10), signal);
-  const candidates: GitHubTrendingCandidate[] = [];
-  const reviewedLogins = new Set<string>();
+  const results = new Map<string, SignalWithPeople>();
+  const namesByLogin = new Map<string, string | null>();
   for (const { repository, developers, starsToday, createdOn } of repositories) {
+    const url = `${githubOrigin}/${repository.toLowerCase()}`;
+    if (results.has(url)) continue;
+    const people: SignalWithPeople['people'] = [];
     for (const login of developers) {
-      const normalized = login.toLowerCase();
-      if (reviewedLogins.has(normalized)) continue;
-      reviewedLogins.add(normalized);
-      const user = await getJson(`${githubApi}/users/${login}`, userSchema, signal);
-      if (user?.type !== 'User' || !user.name?.trim() || automationName.test(user.name) || automationBio.test(user.bio?.trim() ?? '')) continue;
-      candidates.push({ login, repository, starsToday, observedAt, historyFrom: createdOn });
-      break;
+      let name = namesByLogin.get(login);
+      if (name === undefined) {
+        const user = await getJson(`${githubApi}/users/${login}`, userSchema, signal);
+        const displayName = user?.name?.trim();
+        name = user?.type === 'User' && displayName && !automationName.test(displayName) && !automationBio.test(user.bio?.trim() ?? '')
+          ? displayName : null;
+        namesByLogin.set(login, name);
+      }
+      if (name) people.push(accountPerson(`${githubOrigin}/${login}`, name, 'github', trendingUrl));
     }
-    if (candidates.length >= limit) break;
+    if (people.length) results.set(url, {
+      signal: { url, source: 'github-trending', title: repository, observedAt,
+        extra: { repository, starsToday, historyFrom: createdOn, trendingUrl, historySourceUrl: trendingArchiveUrl } },
+      people,
+    });
+    if (results.size >= limit) break;
   }
-  return candidates;
+  return [...results.values()];
 }

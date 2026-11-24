@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import type { SignalWithPeople } from '@boldcap/domain/signal';
+import { accountPerson } from '@boldcap/scout/result';
 
 const repositories = [
   'pytorch/pytorch',
@@ -26,32 +28,21 @@ const repositories = [
 const dayMilliseconds = 86_400_000;
 const pageSchema = z.array(z.object({
   number: z.number().int().positive(),
-  title: z.string(),
-  html_url: z.url(),
+  title: z.string().trim().min(1),
+  html_url: z.httpUrl(),
   state: z.enum(['open', 'closed']),
   created_at: z.iso.datetime(),
   draft: z.boolean(),
   user: z.object({
-    login: z.string(),
-    html_url: z.url(),
+    login: z.string().trim().min(1),
+    html_url: z.httpUrl(),
     type: z.string(),
   }).nullable(),
 }));
 
-type PullRequestSignal = {
-  source: 'github-prs';
-  repository: string;
-  number: number;
-  title: string;
-  sourceUrl: string;
-  author: string;
-  authorProfileUrl: string;
-  openedAt: string;
-  draft: boolean;
-};
-
-export async function collectGitHubPullRequests(token?: string): Promise<PullRequestSignal[]> {
+export async function collectGitHubPullRequests(token?: string): Promise<SignalWithPeople[]> {
   const now = Date.now();
+  const observedAt = new Date(now).toISOString();
   const cutoff = now - dayMilliseconds;
   const headers = new Headers({
     Accept: 'application/vnd.github+json',
@@ -59,7 +50,7 @@ export async function collectGitHubPullRequests(token?: string): Promise<PullReq
   });
   if (token?.trim()) headers.set('Authorization', `Bearer ${token.trim()}`);
 
-  const signals = new Map<string, PullRequestSignal>();
+  const signals = new Map<string, SignalWithPeople>();
   for (const repository of repositories) {
     const url = new URL(`https://api.github.com/repos/${repository}/pulls`);
     url.search = new URLSearchParams({ state: 'open', sort: 'created', direction: 'desc', per_page: '30' }).toString();
@@ -79,21 +70,15 @@ export async function collectGitHubPullRequests(token?: string): Promise<PullReq
       for (const pull of pullRequests.data) {
         const openedAt = Date.parse(pull.created_at);
         if (openedAt < cutoff || openedAt > now || pull.state !== 'open' || pull.user?.type !== 'User') continue;
-        signals.set(`${repository}#${pull.number}`, {
-          source: 'github-prs',
-          repository,
-          number: pull.number,
-          title: pull.title,
-          sourceUrl: pull.html_url,
-          author: pull.user.login,
-          authorProfileUrl: pull.user.html_url,
-          openedAt: pull.created_at,
-          draft: pull.draft,
+        signals.set(pull.html_url, {
+          signal: { url: pull.html_url, source: 'github-prs', title: pull.title, occurredAt: pull.created_at, observedAt,
+            extra: { repository, number: pull.number, draft: pull.draft } },
+          people: [accountPerson(pull.user.html_url, pull.user.login, 'github', pull.html_url)],
         });
       }
       const links = response.headers.get('link') ?? '';
       if (!/;\s*rel="next"/.test(links) || pullRequests.data.some((pull) => Date.parse(pull.created_at) < cutoff)) break;
     }
   }
-  return [...signals.values()].sort((left, right) => right.openedAt.localeCompare(left.openedAt));
+  return [...signals.values()].sort((left, right) => (right.signal.occurredAt ?? '').localeCompare(left.signal.occurredAt ?? ''));
 }

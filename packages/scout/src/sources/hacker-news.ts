@@ -1,5 +1,7 @@
 import { z } from 'zod';
-import { hackerNewsCandidateSchema, type HackerNewsCandidate } from '@boldcap/scout/hacker-news-candidate';
+import type { SignalWithPeople } from '@boldcap/domain/signal';
+import { hackerNewsCandidateSchema, hackerNewsLinks, type HackerNewsCandidate } from '@boldcap/scout/hacker-news-candidate';
+import { accountPerson } from '@boldcap/scout/result';
 
 const hnSearch = 'https://hn.algolia.com/api/v1/search_by_date';
 const daySeconds = 86_400;
@@ -71,14 +73,26 @@ async function collect(kind: StoryKind, now: number, daily: boolean, signal?: Ab
   return candidates.sort((left, right) => right.points - left.points || right.comments - left.comments || right.postedAt.localeCompare(left.postedAt));
 }
 
-export async function collectDailyHackerNews(): Promise<StorySignal[]> {
+function storyResult(story: StorySignal, observedAt: string): SignalWithPeople {
+  const { threadUrl, profileUrl } = hackerNewsLinks(story);
+  const { source, title, author, postedAt, storyId, kind, points, comments, projectUrl } = story;
+  return {
+    signal: { url: threadUrl, source, title, occurredAt: postedAt, observedAt,
+      extra: { storyId, kind, points, comments, ...(projectUrl && { projectUrl }) } },
+    people: [accountPerson(profileUrl, author, 'other', threadUrl)],
+  };
+}
+
+export async function collectDailyHackerNews(): Promise<SignalWithPeople[]> {
   const now = Math.floor(Date.now() / 1000);
   const [launches, showcases] = await Promise.all([collect('Launch HN', now, true), collect('Show HN', now, true)]);
   const unique = new Map([...launches, ...showcases].map((story) => [story.storyId, story]));
-  return [...unique.values()].sort((left, right) => right.postedAt.localeCompare(left.postedAt));
+  const observedAt = new Date().toISOString();
+  return [...unique.values()].sort((left, right) => right.postedAt.localeCompare(left.postedAt))
+    .map((story) => storyResult(story, observedAt));
 }
 
-export async function collectHackerNews(signal?: AbortSignal): Promise<HackerNewsCandidate[]> {
+export async function collectHackerNews(signal?: AbortSignal): Promise<SignalWithPeople[]> {
   const now = Math.floor(Date.now() / 1000);
   const [launches, showcases] = await Promise.all([collect('Launch HN', now, false, signal), collect('Show HN', now, false, signal)]);
   const unique = new Map<string, HackerNewsCandidate>();
@@ -88,5 +102,6 @@ export async function collectHackerNews(signal?: AbortSignal): Promise<HackerNew
     if (!unique.has(key)) unique.set(key, { ...candidate, projectUrl: candidate.projectUrl });
     if (unique.size === 5) break;
   }
-  return [...unique.values()];
+  const observedAt = new Date().toISOString();
+  return [...unique.values()].map((story) => storyResult(story, observedAt));
 }

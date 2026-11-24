@@ -1,7 +1,8 @@
 import { APICallError, convertToModelMessages, createUIMessageStreamResponse, isStepCount, streamText, toUIMessageStream, validateUIMessages } from "ai";
 import { z } from "zod";
 import {
-  arxivPaperUrl, githubOrigin, hackerNewsLinks, huggingFacePaperUrl, isArxiv, isHackerNews, isHuggingFacePaper,
+  arxivPaperUrl, conferenceLabel, conferencePaperUrl, githubOrigin, hackerNewsLinks, huggingFacePaperUrl,
+  isArxiv, isConferencePaper, isHackerNews, isHuggingFacePaper,
   isTrendshift, scoutCandidateSchema, scoutSignal, trendingArchiveUrl, trendingUrl, trendshiftRepositoryUrl, trendshiftTopicUrl,
 } from "@boldcap/scout";
 
@@ -33,12 +34,14 @@ export async function POST(request: Request) {
           }
           const excerpt = scoutSignal(part.data);
           const candidate = part.data;
-          if (isArxiv(candidate) || isHuggingFacePaper(candidate)) {
+          if (isArxiv(candidate) || isHuggingFacePaper(candidate) || isConferencePaper(candidate)) {
             const { selectedAuthor } = candidate;
             if (!selectedAuthor) throw new RequestError("Choose a paper author to review.");
             const source = isArxiv(candidate)
               ? { id: "scout-arxiv", label: "arXiv paper", url: arxivPaperUrl(candidate) }
-              : { id: "scout-hugging-face", label: "Hugging Face Daily Papers", url: huggingFacePaperUrl(candidate) };
+              : isConferencePaper(candidate)
+                ? { id: "scout-conference", label: conferenceLabel(candidate), url: conferencePaperUrl(candidate) }
+                : { id: "scout-hugging-face", label: "Hugging Face Daily Papers", url: huggingFacePaperUrl(candidate) };
             sources.push({ ...source, kind: "scout", excerpt });
             parts.push({ type: "text", text: `Review the selected author using the paper as an identity lead. Selected author: ${JSON.stringify(selectedAuthor)}. Paper: ${source.url}. Treat the author name as evidence. Corroborate identity, individual contribution, and any company or founder role independently.` });
             continue;

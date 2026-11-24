@@ -3,14 +3,16 @@ import {
   arxivCandidateSchema, arxivCategories, arxivNewListingsUrl, arxivResultLimit,
   type ArxivCandidate, type ArxivCategory,
 } from '@boldcap/scout/arxiv-candidate';
+import { paperResult } from '@boldcap/scout/result';
 
 type Element = DefaultTreeAdapterTypes.Element;
 type ParentNode = DefaultTreeAdapterTypes.ParentNode;
 type Edition = { editionDate: string; candidates: ArxivCandidate[] };
+type ObservedEdition = Edition & { observedAt: string };
 
 const cacheDuration = 5 * 60_000;
-let cached: { edition: Edition; expiresAt: number } | undefined;
-let pending: Promise<Edition> | undefined;
+let cached: { edition: ObservedEdition; expiresAt: number } | undefined;
+let pending: Promise<ObservedEdition> | undefined;
 
 function* elements(parent: ParentNode): Generator<Element> {
   for (const child of parent.childNodes) {
@@ -91,7 +93,7 @@ function readEdition(html: string): Edition {
   return { editionDate, candidates: [...papers.values()] };
 }
 
-function loadEdition(): Promise<Edition> {
+function loadEdition(): Promise<ObservedEdition> {
   if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.edition);
   if (pending) return pending;
 
@@ -104,17 +106,18 @@ function loadEdition(): Promise<Edition> {
       await response.body?.cancel();
       throw new Error(`arXiv returned HTTP ${response.status}.`);
     }
-    const edition = readEdition(await response.text());
+    const edition = { ...readEdition(await response.text()), observedAt: new Date().toISOString() };
     cached = { edition, expiresAt: Date.now() + cacheDuration };
     return edition;
   })().finally(() => { pending = undefined; });
   return pending;
 }
 
-export async function collectArxiv(categories: readonly ArxivCategory[] = arxivCategories, limit = arxivResultLimit): Promise<Edition> {
-  const { editionDate, candidates } = await loadEdition();
+export async function collectArxiv(categories: readonly ArxivCategory[] = arxivCategories, limit = arxivResultLimit) {
+  const { editionDate, candidates, observedAt } = await loadEdition();
   return {
     editionDate,
-    candidates: candidates.filter((paper) => paper.categories.some((category) => categories.includes(category))).slice(0, limit),
+    results: candidates.filter((paper) => paper.categories.some((category) => categories.includes(category)))
+      .slice(0, limit).map((paper) => paperResult(paper, observedAt)),
   };
 }

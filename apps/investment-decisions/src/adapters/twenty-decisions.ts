@@ -1,5 +1,5 @@
 import { RestApiClient } from 'twenty-client-sdk/rest';
-import type { Deal, Person, DecisionStore, InvestmentDecision } from '@boldcap/domain';
+import type { Deal, PersonForDecision, DecisionStore, InvestmentDecision } from '@boldcap/domain';
 
 type GraphqlResult<T> = { data?: T; errors?: { message: string }[] };
 export async function graphql<T>(client: RestApiClient, query: string, variables: Record<string, unknown> = {}): Promise<T> {
@@ -20,7 +20,7 @@ export function createDecisionStore(): DecisionStore {
       return result.opportunity;
     },
     async getPerson(id) {
-      const result = await graphql<{ person: (Omit<Person, 'name'> & { name: { firstName: string; lastName: string } }) | null }>(user,
+      const result = await graphql<{ person: (Omit<PersonForDecision, 'name'> & { name: { firstName: string; lastName: string } }) | null }>(user,
         `query Person($id: UUID!) { person(filter: { id: { eq: $id } }) { id name { firstName lastName } investmentStatus updatedAt currentInvestmentDecisionId companyId } }`, { id });
       if (!result.person) throw new Error('This Person is unavailable. Refresh and check your access.');
       return { ...result.person, name: `${result.person.name.firstName} ${result.person.name.lastName}`.trim() };

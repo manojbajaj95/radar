@@ -472,6 +472,7 @@ __metadata:
   resolution: "@boldcap/domain@workspace:packages/domain"
   dependencies:
     typescript: "npm:5.9.3"
+    zod: "npm:4.6.7"
   languageName: unknown
   linkType: soft
 
@@ -487,6 +488,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@boldcap/scout@workspace:packages/scout"
   dependencies:
+    "@boldcap/domain": "workspace:*"
     parse5: "npm:8.1.1"
     typescript: "npm:5.9.3"
     zod: "npm:4.6.7"

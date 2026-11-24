@@ -4,7 +4,7 @@ import { parseArgs, stripVTControlCharacters } from "node:util";
 import { enrichPeople } from "@boldcap/research";
 import { collectArxiv } from "@boldcap/scout/arxiv";
 import { collectHuggingFacePapers } from "@boldcap/scout/hugging-face-papers";
-import { huggingFacePaperDateSchema } from "@boldcap/scout";
+import { huggingFacePaperDateSchema, isArxiv, isHuggingFacePaper, reviewCandidate } from "@boldcap/scout";
 
 import { applyApproval, preview, type Approval } from "../lib/server/approval.ts";
 import { env } from "../lib/server/request.ts";
@@ -64,10 +64,13 @@ export async function runScoutImport(args: string[]) {
       source === "hugging-face-papers" ? undefined : collectArxiv(),
       source === "arxiv" ? [] : collectHuggingFacePapers(date),
     ]);
-    if (arxivEdition) print(`arXiv edition ${arxivEdition.editionDate} · ${arxivEdition.candidates.length} papers shortlisted`);
-    const arxiv = arxivEdition?.candidates ?? [];
+    if (arxivEdition) print(`arXiv edition ${arxivEdition.editionDate} · ${arxivEdition.results.length} papers shortlisted`);
+    const arxiv = arxivEdition?.results ?? [];
     const papers = Array.from({ length: Math.max(arxiv.length, huggingFace.length) }, (_, index) => [arxiv[index], huggingFace[index]])
-      .flat().filter(Boolean);
+      .flat().flatMap((result) => {
+        const candidate = result && reviewCandidate(result);
+        return candidate && (isArxiv(candidate) || isHuggingFacePaper(candidate)) ? [candidate] : [];
+      });
     const leads = scoutLeads(papers, limit);
     if (!leads.length) { print("No papers with first-listed authors in this Scout run."); return; }
 

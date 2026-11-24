@@ -1,3 +1,5 @@
+import type { PersonRecord } from './person.js';
+
 export const DECISIONS = [
   { value: 'MEET', label: 'Meet', stage: 'FIRST_MEETING' },
   { value: 'DILIGENCE', label: 'Diligence', stage: 'DUE_DILIGENCE' },
@@ -30,7 +32,7 @@ export const PERSON_DECISION_STATUS = { MEET: 'MEETING', WATCH: 'WATCHING', PASS
 
 export type DecisionKind = (typeof DECISIONS)[number]['value'];
 export type Stage = (typeof STAGES)[number]['value'];
-export type PersonStatus = (typeof PERSON_STATUSES)[number]['value'];
+export type PersonInvestmentStatus = (typeof PERSON_STATUSES)[number]['value'];
 export type PersonDecisionKind = keyof typeof PERSON_DECISION_STATUS;
 type DecisionInputBase = {
   requestId: string;
@@ -45,7 +47,7 @@ export type DecisionInput = DecisionInputBase & ({
   subjectType: 'person';
   personId: string;
   decision: PersonDecisionKind;
-  expectedPersonStatus: PersonStatus;
+  expectedPersonStatus: PersonInvestmentStatus;
 });
 export type Deal = {
   id: string;
@@ -56,10 +58,8 @@ export type Deal = {
   companyId: string | null;
   pointOfContactId: string | null;
 };
-export type Person = {
-  id: string;
-  name: string;
-  investmentStatus: PersonStatus;
+export type PersonForDecision = Pick<PersonRecord, 'id' | 'name'> & {
+  investmentStatus: PersonInvestmentStatus;
   updatedAt: string;
   currentInvestmentDecisionId: string | null;
   companyId: string | null;
@@ -74,15 +74,15 @@ export type InvestmentDecision = {
   rationale: string;
   fromStage: Stage | null;
   toStage: Stage | null;
-  fromPersonStatus: PersonStatus | null;
-  toPersonStatus: PersonStatus | null;
+  fromPersonStatus: PersonInvestmentStatus | null;
+  toPersonStatus: PersonInvestmentStatus | null;
   decidedById: string;
   decidedAt: string;
   status: 'PENDING' | 'APPLIED';
 };
 export type DecisionStore = {
   getDeal(id: string): Promise<Deal>;
-  getPerson(id: string): Promise<Person>;
+  getPerson(id: string): Promise<PersonForDecision>;
   getDecision(id: string): Promise<InvestmentDecision | null>;
   createDecision(decision: InvestmentDecision): Promise<void>;
   applyDecision(decision: InvestmentDecision, expectedUpdatedAt: string): Promise<boolean>;
@@ -109,7 +109,7 @@ export function parseDecisionInput(value: unknown): DecisionInput {
     if (input.dealId != null) throw new DecisionError('Record this as either a Person decision or a deal decision.');
     if (!PERSON_DECISIONS.some(item => item.value === input.decision)) throw new DecisionError('Choose Meet, Watch, or Pass for a Person.');
     if (!PERSON_STATUSES.some(item => item.value === input.expectedPersonStatus)) throw new DecisionError('Refresh the Person before recording a decision.');
-    return { ...base, subjectType: 'person', personId: input.personId, decision: input.decision as PersonDecisionKind, expectedPersonStatus: input.expectedPersonStatus as PersonStatus };
+    return { ...base, subjectType: 'person', personId: input.personId, decision: input.decision as PersonDecisionKind, expectedPersonStatus: input.expectedPersonStatus as PersonInvestmentStatus };
   }
   if (input.subjectType != null && input.subjectType !== 'deal') throw new DecisionError('Select a Person or a deal.');
   if (typeof input.dealId !== 'string' || !UUID.test(input.dealId)) throw new DecisionError('Select a valid deal.');

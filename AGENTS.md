@@ -20,6 +20,12 @@
 - Verify the selected Twenty release, SDK compatibility, workspace bundling, and runtime limits before relying on them.
 - Add separate storage, workers, or UI only for a measured requirement that the supported Twenty extension cannot meet.
 
+## Scout and Founder Review
+
+- Scout discovers candidate leads from public sources and returns the evidence links. Keep source adapters and discovery commands in `packages/scout`. Run them with `yarn workspace @boldcap/scout <source>`. ICML and NeurIPS use annual editions selected by conference year.
+- Scout discovery runs on demand and requires neither profile enrichment nor CRM access. Founder Review uses the shared Scout adapters to browse leads and passes the discovery evidence into profile review when a user selects a candidate.
+- Founder Review's `scout-import` CLI supports the arXiv and Hugging Face enrichment and approved CRM import workflow. Keep conference discovery in the Scout CLI.
+
 ## Evidence and human authority
 
 - Keep person, company, and deal identities distinct.

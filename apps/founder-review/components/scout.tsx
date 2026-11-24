@@ -4,10 +4,11 @@ import { useState, type FormEvent } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import {
-  arxivCategories, arxivCategoryLabels, arxivNewListingsUrl, arxivPaperUrl, arxivResultLimit,
-  githubOrigin, hackerNewsLinks, hackerNewsUrl, huggingFacePaperUrl, huggingFacePapersUrl, huggingFaceToday, isArxiv, isHackerNews,
-  isHuggingFacePaper, isTrendshift, scoutCandidateSchema, trendingUrl, trendshiftRepositoryUrl, trendshiftTopicsUrl,
-  type ArxivCandidate, type ArxivCategory, type HuggingFacePaperCandidate, type ScoutCandidate,
+  arxivCategories, arxivCategoryLabels, arxivNewListingsUrl, arxivResultLimit,
+  conferenceCatalogUrl, conferenceLabel, conferenceYearSchema, defaultConferenceYear,
+  githubOrigin, hackerNewsUrl, huggingFacePapersUrl, huggingFaceToday, isArxiv, isConferencePaper, isHackerNews,
+  isHuggingFacePaper, isTrendshift, reviewCandidate, signalWithPeopleSchema, trendingUrl, trendshiftTopicsUrl,
+  type ArxivCandidate, type ArxivCategory, type ConferencePaperCandidate, type HuggingFacePaperCandidate, type ScoutCandidate, type SignalWithPeople,
 } from "@boldcap/scout";
 
 const sources = {
@@ -16,71 +17,60 @@ const sources = {
   "github-trending": { label: "GitHub Trending", url: trendingUrl, empty: "No first-time Trending profiles met the contributor and history checks today." },
   arxiv: { label: "arXiv", url: arxivNewListingsUrl, empty: "No new papers in the selected areas for this edition." },
   "hugging-face-papers": { label: "Hugging Face Daily Papers", url: huggingFacePapersUrl, empty: "No Hugging Face papers were featured for this edition." },
+  icml: { label: "ICML", url: "https://icml.cc", empty: "No public main-track papers were found for this edition." },
+  neurips: { label: "NeurIPS", url: "https://neurips.cc", empty: "No public main-track papers were found for this edition." },
 } as const;
 
 const link = "underline underline-offset-2";
 const trendshiftTopics = ["llm-inference", "ai-infrastructure"];
-type PaperCandidate = ArxivCandidate | HuggingFacePaperCandidate;
-const scoutResultsSchema = z.object({ candidates: scoutCandidateSchema.array(), editionDate: z.iso.date().optional() });
+const conferencePageSize = 20;
+type PaperCandidate = ArxivCandidate | HuggingFacePaperCandidate | ConferencePaperCandidate;
+const scoutResultsSchema = z.object({ results: signalWithPeopleSchema.array(), editionDate: z.iso.date().optional() });
 
-function candidateCard(candidate: Exclude<ScoutCandidate, PaperCandidate>) {
+function projectDetails(candidate: Exclude<ScoutCandidate, PaperCandidate>) {
   if (isHackerNews(candidate)) {
-    const { threadUrl, profileUrl } = hackerNewsLinks(candidate);
-    return {
-      id: candidate.storyId,
-      label: candidate.title,
-      details: <>
-        <a className={`font-medium ${link}`} href={threadUrl} target="_blank" rel="noreferrer">{candidate.title}</a>
-        <p className="text-sm text-[#53614f]">
-          Submitted by <a className={link} href={profileUrl} target="_blank" rel="noreferrer">@{candidate.author}</a> · <a className={link} href={candidate.projectUrl} target="_blank" rel="noreferrer">Project</a>
-        </p>
-        <p className="mt-1 text-xs text-[#53614f]">{candidate.postedAt.slice(0, 10)} UTC · {candidate.points} points · {candidate.comments} comments</p>
-      </>,
-    };
+    return <>
+      <a className={`text-sm ${link}`} href={candidate.projectUrl} target="_blank" rel="noreferrer">Project</a>
+      <p className="mt-1 text-xs text-[#53614f]">{candidate.postedAt.slice(0, 10)} UTC · {candidate.points} points · {candidate.comments} comments</p>
+    </>;
   }
   if (isTrendshift(candidate)) {
-    return {
-      id: candidate.repositoryId,
-      label: candidate.repository,
-      details: <>
-        <a className={`font-medium ${link}`} href={`${githubOrigin}/${candidate.repository}`} target="_blank" rel="noreferrer">{candidate.repository}</a>
-        <p className="text-sm text-[#53614f]"><a className={link} href={trendshiftRepositoryUrl(candidate)} target="_blank" rel="noreferrer">Trendshift</a> · {candidate.topic} · Checked {candidate.observedAt.slice(0, 10)} UTC</p>
-      </>,
-    };
+    return <p className="text-sm text-[#53614f]"><a className={link} href={`${githubOrigin}/${candidate.repository}`} target="_blank" rel="noreferrer">GitHub</a> · {candidate.topic} · Checked {candidate.observedAt.slice(0, 10)} UTC</p>;
   }
-  return {
-    id: candidate.login,
-    label: `@${candidate.login}`,
-    details: <>
-      <a className={`font-medium ${link}`} href={`${githubOrigin}/${candidate.login}`} target="_blank" rel="noreferrer">@{candidate.login}</a>
-      <p className="text-sm text-[#53614f]">Listed under “Built by” for <a className={link} href={`${githubOrigin}/${candidate.repository}`} target="_blank" rel="noreferrer">{candidate.repository}</a></p>
-      <p className="mt-1 text-xs text-[#53614f]">{candidate.starsToday.toLocaleString("en-US")} stars today · Checked {candidate.observedAt.slice(0, 10)} UTC</p>
-      {candidate.historyFrom && <p className="mt-1 text-xs text-[#53614f]">First recorded Daily Trending appearance · History checked since {candidate.historyFrom}</p>}
-    </>,
-  };
+  return <>
+    <p className="mt-1 text-xs text-[#53614f]">{candidate.starsToday.toLocaleString("en-US")} stars today · Checked {candidate.observedAt.slice(0, 10)} UTC</p>
+    {candidate.historyFrom && <p className="mt-1 text-xs text-[#53614f]">First recorded Daily Trending appearance · History checked since {candidate.historyFrom}</p>}
+  </>;
 }
 
-function PaperResult({ paper, disabled, onReview }: { paper: PaperCandidate; disabled: boolean; onReview: (candidate: ScoutCandidate) => void }) {
-  const [author, setAuthor] = useState("");
-  const listedAuthors = paper.authors.slice(0, 5);
-  const moreAuthors = paper.authors.length - listedAuthors.length;
-  const url = isArxiv(paper) ? arxivPaperUrl(paper) : huggingFacePaperUrl(paper);
-  const metadata = isArxiv(paper)
-    ? paper.categories.join(" · ")
-    : `Featured ${paper.featuredOn} · ${paper.upvotes.toLocaleString("en-US")} ${paper.upvotes === 1 ? "upvote" : "upvotes"}`;
+function PaperResult({ paper, result, disabled, onReview }: { paper: PaperCandidate; result: SignalWithPeople; disabled: boolean; onReview: (candidate: ScoutCandidate) => void }) {
+  const [authorIndex, setAuthorIndex] = useState("");
+  const listedAuthors = result.people.slice(0, 5).map(({ name }) => name);
+  const moreAuthors = result.people.length - listedAuthors.length;
+  let metadata: string;
+  if (isArxiv(paper)) {
+    metadata = paper.categories.join(" · ");
+  } else if (isConferencePaper(paper)) {
+    metadata = `${conferenceLabel(paper)} · Main track`;
+  } else {
+    metadata = `Featured ${paper.featuredOn} · ${paper.upvotes.toLocaleString("en-US")} ${paper.upvotes === 1 ? "upvote" : "upvotes"}`;
+  }
 
   return <li className="space-y-2 py-3 last:pb-0">
     <div className="min-w-0 break-words">
-      <a className={`font-medium ${link}`} href={url} target="_blank" rel="noreferrer">{paper.title}</a>
+      <a className={`font-medium ${link}`} href={result.signal.url} target="_blank" rel="noreferrer">{paper.title}</a>
       <p className="text-sm text-[#53614f]">{listedAuthors.join(", ") || "No public authors listed"}{moreAuthors > 0 && ` and ${moreAuthors} more`}</p>
       <p className="mt-1 text-xs text-[#53614f]">{metadata}</p>
     </div>
-    {paper.authors.length > 0 && <div className="flex flex-wrap items-center gap-2">
-      <select aria-label={`Author of ${paper.title}`} className="h-8 min-w-0 max-w-full rounded-md border bg-white px-2 text-sm" value={author} disabled={disabled} onChange={(event) => setAuthor(event.target.value)}>
+    {result.people.length > 0 && <div className="flex flex-wrap items-center gap-2">
+      <select aria-label={`Author of ${paper.title}`} className="h-8 min-w-0 max-w-full rounded-md border bg-white px-2 text-sm" value={authorIndex} disabled={disabled} onChange={(event) => setAuthorIndex(event.target.value)}>
         <option value="">Choose an author</option>
-        {paper.authors.map((name, index) => <option key={index} value={name}>{name}</option>)}
+        {result.people.map(({ name }, index) => <option key={index} value={index}>{name}</option>)}
       </select>
-      <Button type="button" variant="outline" disabled={disabled || !author} onClick={() => onReview({ ...paper, selectedAuthor: author })}>Review author</Button>
+      <Button type="button" variant="outline" disabled={disabled || !authorIndex} onClick={() => {
+        const candidate = reviewCandidate(result, Number(authorIndex));
+        if (candidate) onReview(candidate);
+      }}>Review author</Button>
     </div>}
   </li>;
 }
@@ -90,15 +80,34 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
   const [topic, setTopic] = useState(trendshiftTopics[0]);
   const [categories, setCategories] = useState<readonly ArxivCategory[]>(arxivCategories);
   const [editionDate, setEditionDate] = useState<string>();
+  const [conferenceYear, setConferenceYear] = useState(defaultConferenceYear);
+  const [paperSearch, setPaperSearch] = useState("");
+  const [paperPage, setPaperPage] = useState(0);
+  const [view, setView] = useState<"signals" | "people">("signals");
+  const [peoplePage, setPeoplePage] = useState(0);
   const [results, setResults] = useState<z.infer<typeof scoutResultsSchema> | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const current = sources[source];
   const isArxivSource = source === "arxiv";
   const isHuggingFaceSource = source === "hugging-face-papers";
-  const loadLabel = isArxivSource || isHuggingFaceSource ? "Find papers" : "Find projects";
+  const isConferenceSource = source === "icml" || source === "neurips";
+  const loadLabel = isArxivSource || isHuggingFaceSource || isConferenceSource ? "Find papers" : "Find projects";
   const canLoad = !loading && !disabled && (!isArxivSource || categories.length > 0);
-  const candidates = results?.candidates;
+  const entries = results?.results;
+  const query = paperSearch.trim().toLowerCase();
+  const matchingPapers = isConferenceSource && entries
+    ? entries.filter(({ signal, people }) => (
+      signal.title.toLowerCase().includes(query) || people.some(({ name }) => name.toLowerCase().includes(query))
+    ))
+    : undefined;
+  const firstPaper = paperPage * conferencePageSize;
+  const visibleSignals = matchingPapers?.slice(firstPaper, firstPaper + conferencePageSize) ?? entries;
+  const peopleWithSignals = view === "people"
+    ? (entries ?? []).flatMap((result) => result.people.map((person, index) => ({ person, result, index })))
+    : [];
+  const firstPerson = peoplePage * conferencePageSize;
+  const visiblePeople = peopleWithSignals.slice(firstPerson, firstPerson + conferencePageSize);
 
   function changeTopic(value: string) {
     setTopic(value);
@@ -112,11 +121,15 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
     setLoading(true);
     setError("");
     setResults(null);
+    setPaperSearch("");
+    setPaperPage(0);
+    setPeoplePage(0);
     try {
       const params = new URLSearchParams({ source });
       if (source === "trendshift") params.set("topic", topic.trim());
       if (isArxivSource) categories.forEach((category) => params.append("category", category));
       if (isHuggingFaceSource) params.set("date", editionDate || huggingFaceToday());
+      if (isConferenceSource) params.set("year", conferenceYear);
       const response = await fetch(`/api/scout?${params}`);
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || `Could not load ${current.label}.`);
@@ -166,13 +179,21 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
             setError("");
           }} />
         </label>}
+        {isConferenceSource && <label className="grid gap-1 text-sm font-medium">
+          Conference year
+          <input className="h-8 w-24 rounded-md border bg-white px-2" inputMode="numeric" pattern="20[0-9]{2}" maxLength={4} required value={conferenceYear} disabled={loading || disabled} onChange={(event) => {
+            setConferenceYear(event.target.value);
+            setResults(null);
+            setError("");
+          }} />
+        </label>}
         <Button type="submit" variant="outline" disabled={!canLoad}>{loading ? "Loading…" : loadLabel}</Button>
       </form>
       {source === "trendshift" && <div className="flex flex-wrap gap-2" role="group" aria-label="Trendshift topic presets">
         {trendshiftTopics.map((preset) => <Button key={preset} type="button" variant={topic === preset ? "secondary" : "outline"} aria-pressed={topic === preset} disabled={loading || disabled} onClick={() => changeTopic(preset)}>{preset}</Button>)}
       </div>}
       <p className="text-xs text-[#53614f]">
-        <a className={link} href={current.url} target="_blank" rel="noreferrer">{current.label}</a>
+        <a className={link} href={isConferenceSource && conferenceYearSchema.safeParse(conferenceYear).success ? conferenceCatalogUrl(source, conferenceYear) : current.url} target="_blank" rel="noreferrer">{current.label}</a>
         {source === "hacker-news" && " · Launch HN this week and Show HN in the past 24 hours"}
         {isArxivSource && (results?.editionDate
           ? ` · Edition ${results.editionDate}`
@@ -180,19 +201,71 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
         {isHuggingFaceSource && editionDate === "" && " · Leave the date blank for today’s edition"}
       </p>
       {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
-      {candidates?.length === 0 && <p role="status" className="text-sm text-[#53614f]">{current.empty}</p>}
-      {Boolean(candidates?.length) && <ul className="divide-y divide-[#e5e9e0] border-t border-[#e5e9e0]">
-        {candidates?.map((candidate) => {
-          if (isArxiv(candidate) || isHuggingFacePaper(candidate)) {
-            return <PaperResult key={`${candidate.source}-${candidate.paperId}`} paper={candidate} disabled={disabled} onReview={onReview} />;
+      {entries?.length === 0 && <p role="status" className="text-sm text-[#53614f]">{current.empty}</p>}
+      {Boolean(entries?.length) && <div className="flex gap-2" role="group" aria-label="Scout results view">
+        <Button type="button" variant={view === "signals" ? "secondary" : "outline"} aria-pressed={view === "signals"} onClick={() => setView("signals")}>Signals</Button>
+        <Button type="button" variant={view === "people" ? "secondary" : "outline"} aria-pressed={view === "people"} onClick={() => setView("people")}>People</Button>
+      </div>}
+      {view === "signals" && matchingPapers && Boolean(entries?.length) && <div className="flex flex-wrap items-end gap-3">
+        <label className="grid gap-1 text-sm font-medium">
+          Filter by title or author
+          <input type="search" className="h-8 rounded-md border bg-white px-2" value={paperSearch} onChange={(event) => {
+            setPaperSearch(event.target.value);
+            setPaperPage(0);
+          }} />
+        </label>
+        <p role="status" className="text-sm text-[#53614f]">{matchingPapers.length
+          ? `${firstPaper + 1}–${Math.min(firstPaper + conferencePageSize, matchingPapers.length)} of ${matchingPapers.length} papers`
+          : "No matching papers."}</p>
+        {matchingPapers.length > conferencePageSize && <>
+          <Button type="button" variant="outline" disabled={!paperPage} onClick={() => setPaperPage(paperPage - 1)}>Previous</Button>
+          <Button type="button" variant="outline" disabled={firstPaper + conferencePageSize >= matchingPapers.length} onClick={() => setPaperPage(paperPage + 1)}>Next</Button>
+        </>}
+      </div>}
+      {view === "signals" && Boolean(visibleSignals?.length) && <ul className="divide-y divide-[#e5e9e0] border-t border-[#e5e9e0]">
+        {visibleSignals?.map((result) => {
+          const { signal, people } = result;
+          const candidate = reviewCandidate(result);
+          if (!candidate) return <li key={signal.url} className="py-3"><a className={link} href={signal.url} target="_blank" rel="noreferrer">{signal.title}</a></li>;
+          if (isArxiv(candidate) || isHuggingFacePaper(candidate) || isConferencePaper(candidate)) {
+            return <PaperResult key={signal.url} paper={candidate} result={result} disabled={disabled} onReview={onReview} />;
           }
-          const { id, label, details } = candidateCard(candidate);
-          return <li key={id} className="flex flex-wrap items-center justify-between gap-3 py-3 last:pb-0">
-            <div className="min-w-0 break-words">{details}</div>
-            <Button type="button" variant="outline" disabled={disabled} aria-label={`Review ${label}`} onClick={() => onReview(candidate)}>Review profile</Button>
+          return <li key={signal.url} className="space-y-2 py-3 last:pb-0">
+            <a className={`break-words font-medium ${link}`} href={signal.url} target="_blank" rel="noreferrer">{signal.title}</a>
+            {projectDetails(candidate)}
+            {people.length ? <ul className="space-y-2">
+              {people.map((person, index) => <li key={index} className="flex flex-wrap items-center gap-2 text-sm">
+                {person.links?.[0] ? <a className={link} href={person.links[0].url} target="_blank" rel="noreferrer">{person.name}</a> : person.name}
+                <Button type="button" variant="outline" disabled={disabled} aria-label={`Review ${person.name}`} onClick={() => {
+                  const selected = reviewCandidate(result, index);
+                  if (selected) onReview(selected);
+                }}>Review profile</Button>
+              </li>)}
+            </ul> : <Button type="button" variant="outline" disabled={disabled} onClick={() => onReview(candidate)}>Review project</Button>}
           </li>;
         })}
       </ul>}
+      {view === "people" && Boolean(entries?.length) && (
+        visiblePeople.length ? <>
+          <ul className="divide-y divide-[#e5e9e0] border-t border-[#e5e9e0]">
+            {visiblePeople.map(({ person, result, index }) => {
+              const candidate = reviewCandidate(result, index);
+              return <li key={`${result.signal.url}:${index}`} className="space-y-2 py-3 last:pb-0">
+                {person.links?.[0] ? <a className={`font-medium ${link}`} href={person.links[0].url} target="_blank" rel="noreferrer">{person.name}</a> : <p className="font-medium">{person.name}</p>}
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <a className={link} href={result.signal.url} target="_blank" rel="noreferrer">{result.signal.title}</a>
+                  {candidate && <Button type="button" variant="outline" disabled={disabled} aria-label={`Review ${person.name} from ${result.signal.title}`} onClick={() => onReview(candidate)}>Review profile</Button>}
+                </div>
+              </li>;
+            })}
+          </ul>
+          {peopleWithSignals.length > conferencePageSize && <div className="flex items-center gap-2">
+            <Button type="button" variant="outline" disabled={!peoplePage} onClick={() => setPeoplePage(peoplePage - 1)}>Previous</Button>
+            <Button type="button" variant="outline" disabled={firstPerson + conferencePageSize >= peopleWithSignals.length} onClick={() => setPeoplePage(peoplePage + 1)}>Next</Button>
+            <p role="status" className="text-sm text-[#53614f]">{firstPerson + 1}–{Math.min(firstPerson + conferencePageSize, peopleWithSignals.length)} of {peopleWithSignals.length} results</p>
+          </div>}
+        </> : <p role="status" className="text-sm text-[#53614f]">No people were listed by this source.</p>
+      )}
     </section>
   );
 }

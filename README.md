@@ -9,12 +9,13 @@ The goal is to connect founder discovery, source-backed research, fund assessmen
 - `apps/investment-decisions`: the deployable Twenty app. Person statuses (New, Meeting, Watching, Pass), GitHub and X fields alongside native LinkedIn, a status board, and attributed Person/deal decisions with required rationale and history.
 - `packages/domain`: SDK-independent decision logic and shared TypeScript contracts for subjects, evidence, thesis/assessments, feedback, and job execution. The new contracts do not create storage or implement those future capabilities.
 - `packages/research`: standalone batch person enrichment using Parallel, with citations, confidence, and automatic field selection rules.
-- `packages/scout`: on-demand, source-linked signals as JSON. Run `yarn workspace @boldcap/scout <source>` from the repository root.
+- `packages/scout`: on-demand discovery. Run `yarn workspace @boldcap/scout <source>` from the repository root. Each JSON result has a `signal` with its canonical URL, source, and `extra` metadata, plus a `people` array of the people the source associates with it.
   - `arxiv` lists all matching papers in the latest dated Computer Science edition across the eight Scout categories.
   - `hugging-face-papers [YYYY-MM-DD]` lists the selected daily edition by upvotes. The date defaults to today.
+  - `icml [YYYY]` and `neurips [YYYY]` list public accepted main-track papers and their named authors from the annual conference catalogs. The default edition is 2026.
   - `hacker-news` lists Show HN and Launch HN stories from the past 24 hours, including posts with only a discussion link.
   - `github-prs` lists pull requests opened in the past 24 hours and still open across the 20-repository watchlist. Each result includes the author's GitHub profile and the PR link. Public requests work without credentials. Set `GITHUB_TOKEN` locally if you need a higher API quota.
-  - `github-trending` lists eligible contributors from GitHub’s all-language Daily Trending list. It checks [GitStock daily snapshots](https://gitstock.org/docs/trending) from each repository’s creation date, skips repeats and incomplete history, and filters bot, agent, and unnamed accounts. The result can be empty. Earlier appearances between archive captures may be missed.
+  - `github-trending` lists first recorded repositories from GitHub’s all-language Daily Trending list, with all eligible contributors listed for each repository. It checks [GitStock daily snapshots](https://gitstock.org/docs/trending) from each repository’s creation date, skips repeats and incomplete history, and filters bot, agent, and unnamed accounts. The result can be empty. Earlier appearances between archive captures may be missed.
   - `trendshift <topic-slug>` lists the repository cards in the public topic page’s current snapshot. Try `ai-infrastructure` or `llm-inference`.
 - `apps/twenty`: a partial pull of the workspace's pre-existing Custom app. It is a reference baseline, excluded from the root workspaces and deployment commands. **Do not apply it.**
 
