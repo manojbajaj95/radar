@@ -24,8 +24,6 @@ Use Node 26.8.1 and Yarn 4.18.1 through Corepack. From the repository root, run 
 
 Maintain one lockfile for the active workspace. Add reusable code under `packages/` and reference it using `workspace:*`.
 
-The previous Twenty integration and its Next.js client are outside the active workspace and available under `apps/` for migration reference.
-
 Do not commit credentials, private source documents, or unapproved fund data. Use redacted or synthetic data for development. Document required environment variable names with empty or safe example values.
 
 ## Verification

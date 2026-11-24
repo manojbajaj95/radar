@@ -1,6 +1,6 @@
 {
   "plugins": ["typescript"],
-  "ignorePatterns": ["node_modules", "dist", ".local", "apps/twenty"],
+  "ignorePatterns": ["node_modules", "dist", ".local"],
   "rules": {
     "no-unused-vars": "off",
     "typescript/no-unused-vars": ["warn", { "argsIgnorePattern": "^_" }]

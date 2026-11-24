@@ -16,7 +16,7 @@ Boldcap’s standalone investment intelligence system. The current workflow disc
   - `github-trending` lists first recorded repositories from GitHub’s all-language Daily Trending list, with all eligible contributors listed for each repository. It checks [GitStock daily snapshots](https://gitstock.org/docs/trending) from each repository’s creation date, skips repeats and incomplete history, and filters bot, agent, and unnamed accounts. The result can be empty. Earlier appearances between archive captures may be missed.
   - `trendshift <topic-slug>` lists the repository cards in the public topic page’s current snapshot. Try `ai-infrastructure` or `llm-inference`.
 
-The previous Twenty integration and its Next.js client are retained under `apps/` as migration references, outside the active Yarn workspace. Future UI work will use the existing Next.js app.
+Future UI work will use the existing Next.js app in [apps/founder-review](apps/founder-review), currently outside the active Yarn workspace.
 
 ## Local Scout ingestion
 

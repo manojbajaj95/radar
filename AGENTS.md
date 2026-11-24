@@ -13,7 +13,7 @@
 
 - Keep Radar standalone. Prioritize the Scout CLI and local SQLite ingestion. Use the existing Next.js app for future UI work.
 - Keep reusable domain logic in independent TypeScript packages with explicit inputs and dependencies.
-- Use root Yarn workspace commands for the active packages. The previous Twenty integration and its Next.js client are retained as migration references under `apps/`.
+- Use root Yarn workspace commands for the active packages.
 - Add packages and data objects only when the current capability requires them.
 
 ## Scout
