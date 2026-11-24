@@ -3,7 +3,7 @@ import { hackerNewsCandidateSchema, type HackerNewsCandidate } from '@boldcap/sc
 
 const hnSearch = 'https://hn.algolia.com/api/v1/search_by_date';
 const daySeconds = 86_400;
-const hitsSchema = z.object({ hits: z.array(z.unknown()) });
+const hitsSchema = z.object({ hits: z.array(z.unknown()), nbPages: z.number().int().nonnegative() });
 const storySchema = z.object({
   objectID: z.string(),
   title: z.string(),
@@ -16,6 +16,8 @@ const storySchema = z.object({
 });
 
 type StoryKind = HackerNewsCandidate['kind'];
+const storySignalSchema = hackerNewsCandidateSchema.partial({ projectUrl: true });
+type StorySignal = z.infer<typeof storySignalSchema>;
 
 function dedupeUrl(value: string) {
   const url = new URL(value);
@@ -28,45 +30,62 @@ function dedupeUrl(value: string) {
   return `${host}${host === 'github.com' ? path.toLowerCase() : path}${url.search}`;
 }
 
-async function collect(kind: StoryKind, now: number, signal?: AbortSignal): Promise<HackerNewsCandidate[]> {
+async function collect(kind: StoryKind, now: number, daily: boolean, signal?: AbortSignal): Promise<StorySignal[]> {
   const show = kind === 'Show HN';
-  const cutoff = now - daySeconds * (show ? 1 : 7);
-  const query = new URLSearchParams({ tags: show ? 'show_hn' : 'story', numericFilters: `created_at_i>${cutoff}`, hitsPerPage: '250' });
-  if (!show) query.set('query', 'Launch HN');
-  const timeout = AbortSignal.timeout(10_000);
-  const response = await fetch(`${hnSearch}?${query}`, {
-    cache: 'no-store',
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+  const cutoff = now - daySeconds * (show || daily ? 1 : 7);
+  const query = new URLSearchParams({
+    tags: show ? 'show_hn' : 'story',
+    numericFilters: `created_at_i>${cutoff},created_at_i<=${now}`,
+    hitsPerPage: daily ? '100' : '250',
   });
-  if (!response.ok) throw new Error(`Hacker News Search returned HTTP ${response.status}.`);
+  if (!show) query.set('query', 'Launch HN');
 
-  const { hits } = hitsSchema.parse(await response.json());
-  const candidates: HackerNewsCandidate[] = [];
-  for (const hit of hits) {
-    const story = storySchema.safeParse(hit);
-    if (!story.success) continue;
-    const { objectID, author, title, created_at, url, story_text, points, num_comments } = story.data;
-    if (!title.trim().toLowerCase().startsWith(`${kind.toLowerCase()}:`)) continue;
-    const bodyLinks = Array.from((story_text ?? '').matchAll(/<a\b[^>]*\bhref\s*=\s*(["'])([^"'<>]+)\1/gi),
-      ([, , link]) => link.replaceAll(/&#(?:x2f|47);/gi, '/').replaceAll('&amp;', '&'));
-    const links = [url, ...bodyLinks];
-    for (const projectUrl of links) {
-      const candidate = hackerNewsCandidateSchema.safeParse({ source: 'hacker-news', kind, storyId: objectID, author, title, projectUrl, postedAt: created_at, points, comments: num_comments });
-      if (!candidate.success) continue;
-      candidates.push(candidate.data);
-      break;
+  const candidates: StorySignal[] = [];
+  let pages = 1;
+  for (let page = 0; page < pages; page++) {
+    query.set('page', String(page));
+    const timeout = AbortSignal.timeout(10_000);
+    const response = await fetch(`${hnSearch}?${query}`, {
+      cache: 'no-store',
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+    if (!response.ok) throw new Error(`Hacker News Search returned HTTP ${response.status}.`);
+    const { hits, nbPages } = hitsSchema.parse(await response.json());
+    if (page === 0 && daily) pages = nbPages;
+    for (const hit of hits) {
+      const story = storySchema.safeParse(hit);
+      if (!story.success) continue;
+      const { objectID, author, title, created_at, url, story_text, points, num_comments } = story.data;
+      const matchesTitle = daily && show ? /^show hn\b/i.test(title.trim()) : title.trim().toLowerCase().startsWith(`${kind.toLowerCase()}:`);
+      if (!matchesTitle) continue;
+      const bodyLinks = Array.from((story_text ?? '').matchAll(/<a\b[^>]*\bhref\s*=\s*(["'])([^"'<>]+)\1/gi),
+        ([, , link]) => link.replaceAll(/&#(?:x2f|47);/gi, '/').replaceAll('&amp;', '&'));
+      const projectUrl = [url, ...bodyLinks].find((link) => hackerNewsCandidateSchema.shape.projectUrl.safeParse(link).success) ?? undefined;
+      if (!projectUrl && !daily) continue;
+      const candidate = storySignalSchema.safeParse({
+        source: 'hacker-news', kind, storyId: objectID, author, title, projectUrl, postedAt: created_at, points, comments: num_comments,
+      });
+      if (candidate.success) candidates.push(candidate.data);
     }
   }
   return candidates.sort((left, right) => right.points - left.points || right.comments - left.comments || right.postedAt.localeCompare(left.postedAt));
 }
 
+export async function collectDailyHackerNews(): Promise<StorySignal[]> {
+  const now = Math.floor(Date.now() / 1000);
+  const [launches, showcases] = await Promise.all([collect('Launch HN', now, true), collect('Show HN', now, true)]);
+  const unique = new Map([...launches, ...showcases].map((story) => [story.storyId, story]));
+  return [...unique.values()].sort((left, right) => right.postedAt.localeCompare(left.postedAt));
+}
+
 export async function collectHackerNews(signal?: AbortSignal): Promise<HackerNewsCandidate[]> {
   const now = Math.floor(Date.now() / 1000);
-  const [launches, showcases] = await Promise.all([collect('Launch HN', now, signal), collect('Show HN', now, signal)]);
+  const [launches, showcases] = await Promise.all([collect('Launch HN', now, false, signal), collect('Show HN', now, false, signal)]);
   const unique = new Map<string, HackerNewsCandidate>();
   for (const candidate of [...launches.slice(0, 2), ...showcases, ...launches.slice(2)]) {
+    if (!candidate.projectUrl) continue;
     const key = dedupeUrl(candidate.projectUrl);
-    if (!unique.has(key)) unique.set(key, candidate);
+    if (!unique.has(key)) unique.set(key, { ...candidate, projectUrl: candidate.projectUrl });
     if (unique.size === 5) break;
   }
   return [...unique.values()];

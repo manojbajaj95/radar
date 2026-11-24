@@ -4,7 +4,7 @@ A local Next.js chat for reviewing one founder at a time. Paste an intro, share 
 
 Open **Scout** and choose a source. **Hacker News** surfaces Launch HN posts from the past week and Show HN posts from the past 24 hours. **Trendshift** reads the public topic page for `llm-inference`, `ai-infrastructure`, or a topic slug you enter. **GitHub Trending** looks for first recorded daily appearances. Select **Review profile** to find the people and company behind a project. The review carries the discovery links and shows cited highlights and career peaks when evidence supports them. **New chat** returns to the shortlist.
 
-**arXiv** lists up to 20 papers first submitted in the past seven days, newest first. Choose Machine Learning (`cs.LG`), Artificial Intelligence (`cs.AI`), or both. Choose an author and select **Review author** to start a review with the arXiv paper as evidence of authorship.
+**arXiv** lists up to 20 new papers from the latest dated Computer Science edition. Choose among Machine Learning (`cs.LG`), Artificial Intelligence (`cs.AI`), Computation and Language (`cs.CL`), Computer Vision (`cs.CV`), Robotics (`cs.RO`), Distributed Computing (`cs.DC`), Cryptography and Security (`cs.CR`), and Software Engineering (`cs.SE`). A paper that matches several selected categories appears once. On days without a fresh announcement, the previous edition remains visible with its date. Choose an author and select **Review author** to start a review with the arXiv paper as evidence of authorship.
 
 **Hugging Face Daily Papers** lists papers in today’s edition by upvote count. Set **Edition date** to browse another day. The featured date is the date Hugging Face included the paper in Daily Papers. Choose **Review author** to include the Hugging Face paper link in Founder Review.
 
@@ -14,7 +14,7 @@ From the repository root, run `yarn workspace founder-review scout-import --prev
 
 Omit `--preview` in an interactive terminal to get one confirmation prompt. Type **ADD** to save the ready profiles and their cited Notes. New People enter **New**. A reviewer then uses Twenty’s **Record decision** action to choose Meet, Watch, or Pass. A confirmed Company can be linked or created with the profile. The Note retains cited findings and profile fields the connection cannot write directly. Repeat runs skip already-linked papers and leave existing Person statuses intact.
 
-Use `--source arxiv` or `--source hugging-face-papers` to run one source, `--date YYYY-MM-DD` to choose a Hugging Face edition, and `--limit` to set the batch size between 1 and 20. Enrichment handles up to three people at a time, so larger batches can take several minutes.
+Use `--source arxiv` or `--source hugging-face-papers` to run one source, `--date YYYY-MM-DD` to choose a Hugging Face edition, and `--limit` to set the batch size between 1 and 20. The arXiv import searches all eight categories and prints the latest edition date before enrichment. Enrichment handles up to three people at a time, so larger batches can take several minutes.
 
 ## Run locally
 

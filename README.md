@@ -9,10 +9,13 @@ The goal is to connect founder discovery, source-backed research, fund assessmen
 - `apps/investment-decisions`: the deployable Twenty app. Person statuses (New, Meeting, Watching, Pass), GitHub and X fields alongside native LinkedIn, a status board, and attributed Person/deal decisions with required rationale and history.
 - `packages/domain`: SDK-independent decision logic and shared TypeScript contracts for subjects, evidence, thesis/assessments, feedback, and job execution. The new contracts do not create storage or implement those future capabilities.
 - `packages/research`: standalone batch person enrichment using Parallel, with citations, confidence, and automatic field selection rules.
-- `packages/scout`: on-demand sourcing from GitHub’s all-language Daily Trending list. Run `yarn workspace @boldcap/scout github-trending` to see up to five source-linked contributor profiles as JSON. It checks [GitStock daily snapshots](https://gitstock.org/docs/trending) from the repository’s creation date, skips repeats and incomplete history, and filters bot, agent, and unnamed accounts. The result can be empty. Earlier appearances between archive captures may be missed.
-  - Run `yarn workspace @boldcap/scout hacker-news` for recent Launch HN and Show HN projects.
-  - Run `yarn workspace @boldcap/scout trendshift ai-infrastructure` for projects from a public Trendshift topic page. Use `llm-inference` or another topic slug to change the focus.
-  - Run `yarn workspace @boldcap/scout hugging-face-papers` for today’s Hugging Face Daily Papers edition, ranked by upvotes. Pass a date such as `2026-11-23` to browse that edition.
+- `packages/scout`: on-demand, source-linked signals as JSON. Run `yarn workspace @boldcap/scout <source>` from the repository root.
+  - `arxiv` lists all matching papers in the latest dated Computer Science edition across the eight Scout categories.
+  - `hugging-face-papers [YYYY-MM-DD]` lists the selected daily edition by upvotes. The date defaults to today.
+  - `hacker-news` lists Show HN and Launch HN stories from the past 24 hours, including posts with only a discussion link.
+  - `github-prs` lists pull requests opened in the past 24 hours and still open across the 20-repository watchlist. Each result includes the author's GitHub profile and the PR link. Public requests work without credentials. Set `GITHUB_TOKEN` locally if you need a higher API quota.
+  - `github-trending` lists eligible contributors from GitHub’s all-language Daily Trending list. It checks [GitStock daily snapshots](https://gitstock.org/docs/trending) from each repository’s creation date, skips repeats and incomplete history, and filters bot, agent, and unnamed accounts. The result can be empty. Earlier appearances between archive captures may be missed.
+  - `trendshift <topic-slug>` lists the repository cards in the public topic page’s current snapshot. Try `ai-infrastructure` or `llm-inference`.
 - `apps/twenty`: a partial pull of the workspace's pre-existing Custom app. It is a reference baseline, excluded from the root workspaces and deployment commands. **Do not apply it.**
 
 Memory extraction/retrieval, thesis scoring, feedback processing, monitoring, and scheduled sourcing are not implemented yet. Native status/stage edits can bypass the decision form; validation rules remain deferred. Decision history has application protections, not an independently immutable audit store.

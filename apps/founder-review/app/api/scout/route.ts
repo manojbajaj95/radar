@@ -1,4 +1,4 @@
-import { arxivCategorySchema, huggingFacePaperDateSchema } from "@boldcap/scout";
+import { arxivCategories, arxivCategorySchema, huggingFacePaperDateSchema } from "@boldcap/scout";
 import { collectArxiv } from "@boldcap/scout/arxiv";
 import { collectGitHubTrending } from "@boldcap/scout/github-trending";
 import { collectHackerNews } from "@boldcap/scout/hacker-news";
@@ -14,9 +14,9 @@ export async function GET(request: Request) {
     const source = parameters.get("source") ?? "github-trending";
     if (source === "arxiv") {
       const categories = parameters.getAll("category");
-      const selected = categories.length ? arxivCategorySchema.array().max(2).safeParse(categories) : undefined;
-      if (selected && !selected.success) throw new RequestError("Choose Machine Learning (cs.LG), Artificial Intelligence (cs.AI), or both.");
-      return Response.json({ candidates: await collectArxiv(selected?.data) });
+      const selected = categories.length ? arxivCategorySchema.array().max(arxivCategories.length).safeParse(categories) : undefined;
+      if (selected && !selected.success) throw new RequestError("Choose valid arXiv categories.");
+      return Response.json(await collectArxiv(selected?.data));
     }
     if (source === "hugging-face-papers") {
       const date = parameters.get("date") ?? undefined;

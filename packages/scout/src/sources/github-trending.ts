@@ -90,7 +90,7 @@ async function firstRecordedRepositories(repositories: TrendingRepository[], tod
   return eligible;
 }
 
-export async function collectGitHubTrending(signal?: AbortSignal): Promise<GitHubTrendingCandidate[]> {
+export async function collectGitHubTrending(signal?: AbortSignal, limit = 5): Promise<GitHubTrendingCandidate[]> {
   const response = await fetchSource(trendingUrl, signal);
   if (!response.ok) throw new Error('GitHub Trending is temporarily unavailable. Try again.');
 
@@ -109,7 +109,7 @@ export async function collectGitHubTrending(signal?: AbortSignal): Promise<GitHu
       candidates.push({ login, repository, starsToday, observedAt, historyFrom: createdOn });
       break;
     }
-    if (candidates.length === 5) break;
+    if (candidates.length >= limit) break;
   }
   return candidates;
 }

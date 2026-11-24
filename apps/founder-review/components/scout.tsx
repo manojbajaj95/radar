@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import {
-  arxivCategories, arxivCategoryLabels, arxivLookbackDays, arxivPaperUrl, arxivResultLimit, arxivUrl,
+  arxivCategories, arxivCategoryLabels, arxivNewListingsUrl, arxivPaperUrl, arxivResultLimit,
   githubOrigin, hackerNewsLinks, hackerNewsUrl, huggingFacePaperUrl, huggingFacePapersUrl, huggingFaceToday, isArxiv, isHackerNews,
   isHuggingFacePaper, isTrendshift, scoutCandidateSchema, trendingUrl, trendshiftRepositoryUrl, trendshiftTopicsUrl,
   type ArxivCandidate, type ArxivCategory, type HuggingFacePaperCandidate, type ScoutCandidate,
@@ -13,13 +14,14 @@ const sources = {
   "hacker-news": { label: "Hacker News", url: hackerNewsUrl, empty: "No recent Launch HN or Show HN projects with a link were found." },
   trendshift: { label: "Trendshift", url: trendshiftTopicsUrl, empty: "No repositories were found for this Trendshift topic." },
   "github-trending": { label: "GitHub Trending", url: trendingUrl, empty: "No first-time Trending profiles met the contributor and history checks today." },
-  arxiv: { label: "arXiv", url: arxivUrl, empty: "No new papers were found in the selected areas." },
+  arxiv: { label: "arXiv", url: arxivNewListingsUrl, empty: "No new papers in the selected areas for this edition." },
   "hugging-face-papers": { label: "Hugging Face Daily Papers", url: huggingFacePapersUrl, empty: "No Hugging Face papers were featured for this edition." },
 } as const;
 
 const link = "underline underline-offset-2";
 const trendshiftTopics = ["llm-inference", "ai-infrastructure"];
 type PaperCandidate = ArxivCandidate | HuggingFacePaperCandidate;
+const scoutResultsSchema = z.object({ candidates: scoutCandidateSchema.array(), editionDate: z.iso.date().optional() });
 
 function candidateCard(candidate: Exclude<ScoutCandidate, PaperCandidate>) {
   if (isHackerNews(candidate)) {
@@ -64,7 +66,7 @@ function PaperResult({ paper, disabled, onReview }: { paper: PaperCandidate; dis
   const moreAuthors = paper.authors.length - listedAuthors.length;
   const url = isArxiv(paper) ? arxivPaperUrl(paper) : huggingFacePaperUrl(paper);
   const metadata = isArxiv(paper)
-    ? `${paper.categories.join(" · ")} · First submitted ${paper.submittedAt.slice(0, 10)} UTC`
+    ? paper.categories.join(" · ")
     : `Featured ${paper.featuredOn} · ${paper.upvotes.toLocaleString("en-US")} ${paper.upvotes === 1 ? "upvote" : "upvotes"}`;
 
   return <li className="space-y-2 py-3 last:pb-0">
@@ -88,7 +90,7 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
   const [topic, setTopic] = useState(trendshiftTopics[0]);
   const [categories, setCategories] = useState<readonly ArxivCategory[]>(arxivCategories);
   const [editionDate, setEditionDate] = useState<string>();
-  const [candidates, setCandidates] = useState<ScoutCandidate[] | null>(null);
+  const [results, setResults] = useState<z.infer<typeof scoutResultsSchema> | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const current = sources[source];
@@ -96,10 +98,11 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
   const isHuggingFaceSource = source === "hugging-face-papers";
   const loadLabel = isArxivSource || isHuggingFaceSource ? "Find papers" : "Find projects";
   const canLoad = !loading && !disabled && (!isArxivSource || categories.length > 0);
+  const candidates = results?.candidates;
 
   function changeTopic(value: string) {
     setTopic(value);
-    setCandidates(null);
+    setResults(null);
     setError("");
   }
 
@@ -108,7 +111,7 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
     if (!canLoad) return;
     setLoading(true);
     setError("");
-    setCandidates(null);
+    setResults(null);
     try {
       const params = new URLSearchParams({ source });
       if (source === "trendshift") params.set("topic", topic.trim());
@@ -117,7 +120,7 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
       const response = await fetch(`/api/scout?${params}`);
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || `Could not load ${current.label}.`);
-      setCandidates(scoutCandidateSchema.array().parse(data.candidates));
+      setResults(scoutResultsSchema.parse(data));
     } catch (error) {
       setError(error instanceof SyntaxError ? `Could not load ${current.label}.` : error instanceof Error ? error.message : `Could not load ${current.label}.`);
     } finally {
@@ -133,7 +136,7 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
           Source
           <select className="h-8 rounded-md border bg-white px-2" value={source} disabled={loading || disabled} onChange={(event) => {
             setSource(event.target.value as keyof typeof sources);
-            setCandidates(null);
+            setResults(null);
             setError("");
           }}>
             {Object.entries(sources).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
@@ -149,7 +152,7 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
             <input type="checkbox" checked={categories.includes(category)} onChange={(event) => {
               const checked = event.target.checked;
               setCategories((current) => checked ? [...current, category] : current.filter((value) => value !== category));
-              setCandidates(null);
+              setResults(null);
               setError("");
             }} />
             {arxivCategoryLabels[category]} ({category})
@@ -159,7 +162,7 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
           Edition date
           <input type="date" className="h-8 rounded-md border bg-white px-2" value={editionDate ?? huggingFaceToday()} disabled={loading || disabled} onChange={(event) => {
             setEditionDate(event.target.value);
-            setCandidates(null);
+            setResults(null);
             setError("");
           }} />
         </label>}
@@ -171,7 +174,9 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
       <p className="text-xs text-[#53614f]">
         <a className={link} href={current.url} target="_blank" rel="noreferrer">{current.label}</a>
         {source === "hacker-news" && " · Launch HN this week and Show HN in the past 24 hours"}
-        {isArxivSource && ` · Up to ${arxivResultLimit} papers first submitted in the past ${arxivLookbackDays} days`}
+        {isArxivSource && (results?.editionDate
+          ? ` · Edition ${results.editionDate}`
+          : ` · Up to ${arxivResultLimit} new papers from the latest edition`)}
         {isHuggingFaceSource && editionDate === "" && " · Leave the date blank for today’s edition"}
       </p>
       {error && <p role="alert" className="text-sm text-red-800">{error}</p>}

@@ -15,6 +15,7 @@ import { personStatusDefaultsToNew, workspace } from "../lib/server/twenty-cli.t
 const usage = `Usage: yarn workspace founder-review scout-import [--source both|arxiv|hugging-face-papers] [--date YYYY-MM-DD] [--limit 1–20] [--preview]
 
 Defaults to both sources and five papers. The Hugging Face date defaults to today.
+arXiv uses the latest published daily edition.
 --preview prints the enriched proposals without asking to add them to CRM.`;
 
 function print(value: string) {
@@ -59,16 +60,18 @@ export async function runScoutImport(args: string[]) {
       (date !== undefined && (source === "arxiv" || !huggingFacePaperDateSchema.safeParse(date).success))) {
       throw new Error(usage);
     }
-    const apiKey = env("PARALLEL_API_KEY");
-    const [arxiv, huggingFace] = await Promise.all([
-      source === "hugging-face-papers" ? [] : collectArxiv(),
+    const [arxivEdition, huggingFace] = await Promise.all([
+      source === "hugging-face-papers" ? undefined : collectArxiv(),
       source === "arxiv" ? [] : collectHuggingFacePapers(date),
     ]);
+    if (arxivEdition) print(`arXiv edition ${arxivEdition.editionDate} · ${arxivEdition.candidates.length} papers shortlisted`);
+    const arxiv = arxivEdition?.candidates ?? [];
     const papers = Array.from({ length: Math.max(arxiv.length, huggingFace.length) }, (_, index) => [arxiv[index], huggingFace[index]])
       .flat().filter(Boolean);
     const leads = scoutLeads(papers, limit);
     if (!leads.length) { print("No papers with first-listed authors in this Scout run."); return; }
 
+    const apiKey = env("PARALLEL_API_KEY");
     const [actor, access] = await Promise.all([workspace(), getScoutPersonAccess()]);
     if (!access.create.has("investmentStatus") && !await personStatusDefaultsToNew()) {
       throw new Error("This Twenty connection cannot set Person status and the workspace default is not New.");

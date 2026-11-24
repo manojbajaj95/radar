@@ -1,70 +1,102 @@
-import { DOMParser, onWarningStopParsing, type Element } from '@xmldom/xmldom';
+import { defaultTreeAdapter as tree, parse, type DefaultTreeAdapterTypes } from 'parse5';
 import {
-  arxivCandidateSchema, arxivCategories, arxivLookbackDays, arxivResultLimit,
+  arxivCandidateSchema, arxivCategories, arxivNewListingsUrl, arxivResultLimit,
   type ArxivCandidate, type ArxivCategory,
 } from '@boldcap/scout/arxiv-candidate';
 
-const atom = 'http://www.w3.org/2005/Atom';
-const freshnessWindow = arxivLookbackDays * 86_400_000;
+type Element = DefaultTreeAdapterTypes.Element;
+type ParentNode = DefaultTreeAdapterTypes.ParentNode;
+type Edition = { editionDate: string; candidates: ArxivCandidate[] };
+
 const cacheDuration = 5 * 60_000;
-const cache = new Map<string, { papers: ArxivCandidate[]; expiresAt: number }>();
-const pending = new Map<string, Promise<ArxivCandidate[]>>();
-let requestQueue = Promise.resolve();
-let nextRequestAt = 0;
+let cached: { edition: Edition; expiresAt: number } | undefined;
+let pending: Promise<Edition> | undefined;
 
-function atomText(element: Element, tag: string) {
-  return element.getElementsByTagNameNS(atom, tag).item(0)?.textContent?.replace(/\s+/g, ' ').trim();
+function* elements(parent: ParentNode): Generator<Element> {
+  for (const child of parent.childNodes) {
+    if (!tree.isElementNode(child)) continue;
+    yield child;
+    yield* elements(child);
+  }
 }
 
-function readPapers(xml: string, categories: readonly ArxivCategory[]) {
-  const document = new DOMParser({ onError: onWarningStopParsing }).parseFromString(xml, 'application/xml');
-  const feed = document.documentElement;
-  if (document.doctype || feed?.namespaceURI !== atom || feed.localName !== 'feed') {
-    throw new Error('Could not read the arXiv feed.');
+function findElement(parent: ParentNode, matches: (element: Element) => boolean) {
+  for (const element of elements(parent)) {
+    if (matches(element)) return element;
+  }
+}
+
+function attribute(element: Element, name: string) {
+  return element.attrs.find((attr) => attr.name === name)?.value;
+}
+
+function hasClass(element: Element, name: string) {
+  return attribute(element, 'class')?.split(/\s+/).includes(name);
+}
+
+function textContent(parent: ParentNode): string {
+  return parent.childNodes.map((child) => {
+    if (tree.isTextNode(child)) return child.value;
+    return tree.isElementNode(child) ? textContent(child) : '';
+  }).join('').replace(/\s+/g, ' ');
+}
+
+function readEdition(html: string): Edition {
+  const content = findElement(parse(html), (element) => attribute(element, 'id') === 'content-inner');
+  if (!content) throw new Error('Could not read the arXiv daily listings.');
+
+  const headings = [...elements(content)].filter((element) => element.tagName === 'h3');
+  const dateLabel = headings.map(textContent).find((label) => label.startsWith('Showing new listings for '));
+  const date = dateLabel?.match(/, (\d{1,2} [A-Za-z]+ \d{4})$/)?.[1];
+  const publishedAt = date ? Date.parse(`${date} UTC`) : NaN;
+  if (!Number.isFinite(publishedAt)) throw new Error('Could not read the arXiv edition date.');
+  const editionDate = new Date(publishedAt).toISOString().slice(0, 10);
+
+  // The first section contains first announcements. Cross-lists and replacements have their own sections.
+  const newHeading = headings.find((heading) => textContent(heading).startsWith('New submissions'));
+  const count = newHeading && textContent(newHeading).match(/\(showing (\d+) of (\d+) entries\)/);
+  const list = newHeading?.parentNode;
+  if (!list || !tree.isElementNode(list) || list.tagName !== 'dl' || !count || count[1] !== count[2]) {
+    throw new Error('Could not read the complete new-submissions section for this arXiv edition.');
   }
 
-  const entries = Array.from(feed.getElementsByTagNameNS(atom, 'entry'));
+  const rows = list.childNodes.filter(tree.isElementNode);
+  const identifiers = rows.filter((element) => element.tagName === 'dt');
+  const details = rows.filter((element) => element.tagName === 'dd');
+  if (identifiers.length !== Number(count[2]) || details.length !== identifiers.length) {
+    throw new Error('Could not read all papers in this arXiv edition.');
+  }
+
   const papers = new Map<string, ArxivCandidate>();
-  for (const entry of entries) {
-    const paperId = atomText(entry, 'id')?.match(/^https?:\/\/arxiv\.org\/abs\/(.+)$/)?.[1];
-    const firstSubmission = Date.parse(atomText(entry, 'published') ?? '');
-    const tags = Array.from(entry.getElementsByTagNameNS(atom, 'category'), (tag) => tag.getAttribute('term'));
-    if (!categories.some((category) => tags.includes(category))) continue;
-    const paper = arxivCandidateSchema.safeParse({
-      source: 'arxiv',
-      paperId,
-      title: atomText(entry, 'title'),
-      authors: Array.from(entry.getElementsByTagNameNS(atom, 'author'), (author) => atomText(author, 'name')),
-      categories: arxivCategories.filter((category) => tags.includes(category)),
-      submittedAt: Number.isFinite(firstSubmission) ? new Date(firstSubmission).toISOString() : undefined,
+  for (const [index, detail] of details.entries()) {
+    const fields = [...elements(detail)];
+    const subjects = fields.find((element) => hasClass(element, 'list-subjects'));
+    if (!subjects) throw new Error('Could not read the subjects for an arXiv paper.');
+    const tags = new Set([...textContent(subjects).matchAll(/\(([\w.-]+)\)/g)].map((match) => match[1]));
+    const categories = arxivCategories.filter((category) => tags.has(category));
+    if (!categories.length) continue;
+
+    const link = findElement(identifiers[index], (element) => attribute(element, 'title') === 'Abstract');
+    const paperId = link && attribute(link, 'href')?.match(/^\/abs\/(.+?)(?:v\d+)?$/)?.[1];
+    const title = fields.find((element) => hasClass(element, 'list-title'));
+    const authorList = fields.find((element) => hasClass(element, 'list-authors'));
+    const authors = authorList ? [...elements(authorList)].filter((element) => element.tagName === 'a').map(textContent) : [];
+    const paper = arxivCandidateSchema.parse({
+      source: 'arxiv', paperId, title: title && textContent(title).replace(/^Title:\s*/, ''), authors,
+      categories, announcedOn: editionDate,
     });
-    if (!paper.success) continue;
-    const id = paper.data.paperId.replace(/v\d+$/, '');
-    if (!papers.has(id)) papers.set(id, paper.data);
+    if (!papers.has(paper.paperId)) papers.set(paper.paperId, paper);
   }
-  if (entries.length && !papers.size) throw new Error('Could not read the papers in the arXiv feed.');
-  return [...papers.values()].sort((left, right) => right.submittedAt.localeCompare(left.submittedAt));
+
+  return { editionDate, candidates: [...papers.values()] };
 }
 
-function loadPapers(categories: readonly ArxivCategory[]) {
-  const key = categories.join(',');
-  const cached = cache.get(key);
-  if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.papers);
-  const existing = pending.get(key);
-  if (existing) return existing;
+function loadEdition(): Promise<Edition> {
+  if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.edition);
+  if (pending) return pending;
 
-  // Keep a single upstream request in flight and space requests across all category selections.
-  const request = requestQueue.then(async () => {
-    const wait = nextRequestAt - Date.now();
-    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
-    const query = new URLSearchParams({
-      search_query: categories.map((category) => `cat:${category}`).join(' OR '),
-      sortBy: 'submittedDate',
-      sortOrder: 'descending',
-      max_results: String(arxivResultLimit),
-    });
-    nextRequestAt = Date.now() + 3_000;
-    const response = await fetch(`https://export.arxiv.org/api/query?${query}`, {
+  pending = (async () => {
+    const response = await fetch(`${arxivNewListingsUrl}?show=2000`, {
       cache: 'no-store',
       signal: AbortSignal.timeout(15_000),
     });
@@ -72,22 +104,17 @@ function loadPapers(categories: readonly ArxivCategory[]) {
       await response.body?.cancel();
       throw new Error(`arXiv returned HTTP ${response.status}.`);
     }
-    const papers = readPapers(await response.text(), categories);
-    cache.set(key, { papers, expiresAt: Date.now() + cacheDuration });
-    return papers;
-  }).finally(() => pending.delete(key));
-  pending.set(key, request);
-  requestQueue = request.then(() => undefined, () => undefined);
-  return request;
+    const edition = readEdition(await response.text());
+    cached = { edition, expiresAt: Date.now() + cacheDuration };
+    return edition;
+  })().finally(() => { pending = undefined; });
+  return pending;
 }
 
-export async function collectArxiv(categories: readonly ArxivCategory[] = arxivCategories) {
-  const selected = arxivCategories.filter((category) => categories.includes(category));
-  if (!selected.length) return [];
-  const papers = await loadPapers(selected);
-  const now = Date.now();
-  return papers.filter(({ submittedAt }) => {
-    const age = now - Date.parse(submittedAt);
-    return age >= 0 && age <= freshnessWindow;
-  });
+export async function collectArxiv(categories: readonly ArxivCategory[] = arxivCategories, limit = arxivResultLimit): Promise<Edition> {
+  const { editionDate, candidates } = await loadEdition();
+  return {
+    editionDate,
+    candidates: candidates.filter((paper) => paper.categories.some((category) => categories.includes(category))).slice(0, limit),
+  };
 }

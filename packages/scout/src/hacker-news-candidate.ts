@@ -20,6 +20,6 @@ export const hackerNewsCandidateSchema = z.object({
 
 export type HackerNewsCandidate = z.infer<typeof hackerNewsCandidateSchema>;
 
-export function hackerNewsLinks({ storyId, author }: HackerNewsCandidate) {
+export function hackerNewsLinks({ storyId, author }: Pick<HackerNewsCandidate, 'storyId' | 'author'>) {
   return { threadUrl: `${hnOrigin}/item?id=${storyId}`, profileUrl: `${hnOrigin}/user?id=${encodeURIComponent(author)}` };
 }

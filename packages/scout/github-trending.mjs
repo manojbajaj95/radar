@@ -2,7 +2,7 @@ import { collectGitHubTrending } from './src/sources/github-trending.ts';
 import { githubOrigin, trendingArchiveUrl, trendingUrl } from './src/github-trending-candidate.ts';
 
 try {
-  const candidates = await collectGitHubTrending();
+  const candidates = await collectGitHubTrending(undefined, Infinity);
   console.log(JSON.stringify(candidates.map((candidate) => ({
     ...candidate,
     sourceUrl: trendingUrl,

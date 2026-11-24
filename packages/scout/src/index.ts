@@ -9,7 +9,7 @@ export { githubOrigin, trendingUrl, trendingArchiveUrl } from '@boldcap/scout/gi
 export { hackerNewsLinks, hackerNewsUrl } from '@boldcap/scout/hacker-news-candidate';
 export { huggingFacePaperDateSchema, huggingFacePaperUrl, huggingFacePapersUrl, huggingFaceToday, type HuggingFacePaperCandidate } from '@boldcap/scout/hugging-face-paper-candidate';
 export { trendshiftRepositoryUrl, trendshiftTopicsUrl, trendshiftTopicUrl } from '@boldcap/scout/trendshift-candidate';
-export { arxivCategories, arxivCategoryLabels, arxivCategorySchema, arxivLookbackDays, arxivPaperUrl, arxivResultLimit, arxivUrl, type ArxivCandidate, type ArxivCategory } from '@boldcap/scout/arxiv-candidate';
+export { arxivCategories, arxivCategoryLabels, arxivCategorySchema, arxivNewListingsUrl, arxivPaperUrl, arxivResultLimit, arxivUrl, type ArxivCandidate, type ArxivCategory } from '@boldcap/scout/arxiv-candidate';
 
 export const scoutCandidateSchema = z.union([arxivCandidateSchema, huggingFacePaperCandidateSchema, hackerNewsCandidateSchema, trendshiftCandidateSchema, githubTrendingCandidateSchema]);
 export type ScoutCandidate = z.infer<typeof scoutCandidateSchema>;
@@ -32,8 +32,10 @@ export function isTrendshift(candidate: ScoutCandidate): candidate is Trendshift
 
 export function scoutSignal(candidate: ScoutCandidate) {
   if (isArxiv(candidate)) {
-    const { selectedAuthor, title, submittedAt } = candidate;
-    const paper = `“${title}” was first submitted to arXiv on ${submittedAt.slice(0, 10)} UTC.`;
+    const { selectedAuthor, title } = candidate;
+    const paper = 'announcedOn' in candidate
+      ? `arXiv announced “${title}” in its ${candidate.announcedOn} edition.`
+      : `“${title}” was first submitted to arXiv on ${candidate.submittedAt.slice(0, 10)} UTC.`;
     return selectedAuthor ? `arXiv lists ${selectedAuthor} as an author. ${paper}` : paper;
   }
   if (isHuggingFacePaper(candidate)) {

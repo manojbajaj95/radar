@@ -1,6 +1,6 @@
 import { trendshiftCandidateSchema, trendshiftTopicSchema, trendshiftTopicUrl, type TrendshiftCandidate } from '@boldcap/scout/trendshift-candidate';
 
-export async function collectTrendshift(topicInput: string, signal?: AbortSignal): Promise<TrendshiftCandidate[]> {
+export async function collectTrendshift(topicInput: string, signal?: AbortSignal, limit = 5): Promise<TrendshiftCandidate[]> {
   const topic = trendshiftTopicSchema.parse(topicInput);
   const timeout = AbortSignal.timeout(10_000);
   const response = await fetch(trendshiftTopicUrl(topic), {
@@ -22,7 +22,7 @@ export async function collectTrendshift(topicInput: string, signal?: AbortSignal
     if (!candidate.success) continue;
     const key = repository.toLowerCase();
     if (!candidates.has(key)) candidates.set(key, candidate.data);
-    if (candidates.size === 5) break;
+    if (candidates.size >= limit) break;
   }
   if (!candidates.size && /Load more repositories/i.test(main)) throw new Error('Could not read the Trendshift topic cards.');
   return [...candidates.values()];

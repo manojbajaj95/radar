@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./arxiv": "./src/sources/arxiv.ts",
     "./arxiv-candidate": "./src/arxiv-candidate.ts",
+    "./github-prs": "./src/sources/github-prs.ts",
     "./github-trending": "./src/sources/github-trending.ts",
     "./github-trending-candidate": "./src/github-trending-candidate.ts",
     "./hacker-news": "./src/sources/hacker-news.ts",
@@ -18,6 +19,8 @@
     "./trendshift-candidate": "./src/trendshift-candidate.ts"
   },
   "scripts": {
+    "arxiv": "node arxiv.mjs",
+    "github-prs": "node github-prs.mjs",
     "github-trending": "node github-trending.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "hacker-news": "node hacker-news.mjs",
@@ -25,7 +28,7 @@
     "trendshift": "node trendshift.mjs"
   },
   "dependencies": {
-    "@xmldom/xmldom": "0.9.12",
+    "parse5": "8.1.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
