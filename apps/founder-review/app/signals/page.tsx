@@ -18,6 +18,7 @@ export const metadata: Metadata = {
 };
 
 const pageSize = 25;
+const visibleNameCount = 6;
 const count = new Intl.NumberFormat("en");
 const date = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
 const day = z.iso.date();
@@ -118,6 +119,20 @@ export default async function Signals({ searchParams }: PageProps<"/signals">) {
                           ))}
                           {signal.linkedCount > signal.people.length && <li className="text-xs text-muted-foreground">+{count.format(signal.linkedCount - signal.people.length)} linked</li>}
                         </ul>
+                      )}
+                      {signal.observedNames.length > 0 && (
+                        <div className="mt-2 text-sm text-muted-foreground">
+                          <p className="text-xs">Observed names</p>
+                          <p className="mt-0.5 break-words">{signal.observedNames.slice(0, visibleNameCount).join(", ")}</p>
+                          {signal.observedNames.length > visibleNameCount && (
+                            <details className="mt-1">
+                              <summary className="w-fit cursor-pointer rounded-sm text-xs text-primary focus-visible:outline-2">
+                                Show {count.format(signal.observedNames.length - visibleNameCount)} more
+                              </summary>
+                              <p className="mt-1 break-words">{signal.observedNames.slice(visibleNameCount).join(", ")}</p>
+                            </details>
+                          )}
+                        </div>
                       )}
                       {(signal.unresolvedCount > 0 || signal.conflictCount > 0) && (
                         <p className="mt-2 flex flex-wrap gap-x-3 text-xs text-muted-foreground">

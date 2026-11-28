@@ -5,11 +5,17 @@ import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import {
   arxivCategories, arxivCategoryLabels, arxivNewListingsUrl, arxivResultLimit,
-  conferenceCatalogUrl, conferenceLabel, conferenceYearSchema, defaultConferenceYear,
+  conferenceCatalogUrl, conferenceDefaultYear, conferenceLabel, conferenceLabels, conferenceSourceSchema,
+  conferenceYearSchema, defaultConferenceYear,
   githubOrigin, hackerNewsUrl, huggingFacePapersUrl, huggingFaceToday, isArxiv, isConferencePaper, isHackerNews,
   isHuggingFacePaper, isTrendshift, reviewCandidate, signalWithPeopleSchema, trendingUrl, trendshiftTopicsUrl,
   type ArxivCandidate, type ArxivCategory, type ConferencePaperCandidate, type HuggingFacePaperCandidate, type ScoutCandidate, type SignalWithPeople,
 } from "@boldcap/scout";
+
+const conferenceSources = Object.fromEntries(conferenceSourceSchema.options.map((source) => [
+  source,
+  { label: conferenceLabels[source], url: conferenceCatalogUrl(source, conferenceDefaultYear(source)), empty: "No public main-track papers were found for this edition." },
+]));
 
 const sources = {
   "hacker-news": { label: "Hacker News", url: hackerNewsUrl, empty: "No recent Launch HN or Show HN projects with a link were found." },
@@ -17,8 +23,7 @@ const sources = {
   "github-trending": { label: "GitHub Trending", url: trendingUrl, empty: "No first-time Trending profiles met the contributor and history checks today." },
   arxiv: { label: "arXiv", url: arxivNewListingsUrl, empty: "No new papers in the selected areas for this edition." },
   "hugging-face-papers": { label: "Hugging Face Daily Papers", url: huggingFacePapersUrl, empty: "No Hugging Face papers were featured for this edition." },
-  icml: { label: "ICML", url: "https://icml.cc", empty: "No public main-track papers were found for this edition." },
-  neurips: { label: "NeurIPS", url: "https://neurips.cc", empty: "No public main-track papers were found for this edition." },
+  ...conferenceSources,
 } as const;
 
 const link = "underline underline-offset-2";
@@ -91,7 +96,8 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
   const current = sources[source];
   const isArxivSource = source === "arxiv";
   const isHuggingFaceSource = source === "hugging-face-papers";
-  const isConferenceSource = source === "icml" || source === "neurips";
+  const conference = conferenceSourceSchema.safeParse(source);
+  const isConferenceSource = conference.success;
   const loadLabel = isArxivSource || isHuggingFaceSource || isConferenceSource ? "Find papers" : "Find projects";
   const canLoad = !loading && !disabled && (!isArxivSource || categories.length > 0);
   const entries = results?.results;
@@ -148,7 +154,10 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
         <label className="grid gap-1 text-sm font-medium">
           Source
           <select className="h-8 rounded-md border bg-card px-2" value={source} disabled={loading || disabled} onChange={(event) => {
-            setSource(event.target.value as keyof typeof sources);
+            const value = event.target.value as keyof typeof sources;
+            const selectedConference = conferenceSourceSchema.safeParse(value);
+            setSource(value);
+            if (selectedConference.success) setConferenceYear(conferenceDefaultYear(selectedConference.data));
             setResults(null);
             setError("");
           }}>
@@ -193,7 +202,7 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
         {trendshiftTopics.map((preset) => <Button key={preset} type="button" variant={topic === preset ? "secondary" : "outline"} aria-pressed={topic === preset} disabled={loading || disabled} onClick={() => changeTopic(preset)}>{preset}</Button>)}
       </div>}
       <p className="text-xs text-muted-foreground">
-        <a className={link} href={isConferenceSource && conferenceYearSchema.safeParse(conferenceYear).success ? conferenceCatalogUrl(source, conferenceYear) : current.url} target="_blank" rel="noreferrer">{current.label}</a>
+        <a className={link} href={conference.success && conferenceYearSchema.safeParse(conferenceYear).success ? conferenceCatalogUrl(conference.data, conferenceYear) : current.url} target="_blank" rel="noreferrer">{current.label}</a>
         {source === "hacker-news" && " · Launch HN this week and Show HN in the past 24 hours"}
         {isArxivSource && (results?.editionDate
           ? ` · Edition ${results.editionDate}`

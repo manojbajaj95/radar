@@ -1,6 +1,6 @@
 "use client";
 
-import { defaultConferenceYear } from "@boldcap/scout/conference-paper-candidate";
+import { conferenceDefaultYear } from "@boldcap/scout/conference-paper-candidate";
 import { scoutSources } from "@boldcap/scout/source-catalog";
 import { Play } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -29,9 +29,16 @@ export function ScoutRunForm({ initialSource }: { initialSource?: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ source: source.id, option: typeof option === "string" ? option : undefined }),
       });
-      const data: { signals?: number; peopleCreated?: number; error?: string } = await response.json();
-      if (!response.ok || typeof data.signals !== "number" || typeof data.peopleCreated !== "number") {
+      const data: { status?: string; message?: string; signals?: number; peopleCreated?: number; error?: string } = await response.json();
+      if (!response.ok) {
         throw new Error(data.error ?? "Scout could not complete this run. Try again.");
+      }
+      if (typeof data.message === "string" && ["already-ingested", "in-progress", "empty"].includes(data.status ?? "")) {
+        setResult({ error: false, message: data.message });
+        return;
+      }
+      if (data.status !== "ingested" || typeof data.signals !== "number" || typeof data.peopleCreated !== "number") {
+        throw new Error("Scout could not complete this run. Try again.");
       }
       setResult({
         error: false,
@@ -69,7 +76,7 @@ export function ScoutRunForm({ initialSource }: { initialSource?: string }) {
             {source.input === "year" && (
               <>
                 <span>Conference year</span>
-                <Input name="option" inputMode="numeric" pattern="20[0-9]{2}" maxLength={4} defaultValue={defaultConferenceYear} disabled={running} />
+                <Input name="option" inputMode="numeric" pattern="20[0-9]{2}" maxLength={4} defaultValue={conferenceDefaultYear(source.id)} disabled={running} />
               </>
             )}
             {source.input === "topic" && (

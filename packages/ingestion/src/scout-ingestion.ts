@@ -1,11 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { personRecordSchema, personSchema } from "@boldcap/domain/person";
 import type { SignalWithPeople } from "@boldcap/domain/signal";
 
-import { assertRadarSchema, migrateRadarDatabase } from "./database.ts";
+import { assertRadarSchema, writeRadarDatabase } from "./database.ts";
 import { identifierOwnerQuery, identifierOwners, profileIdentifiers } from "./person-identifiers.ts";
 
 function prepareIngestion(db: DatabaseSync) {
@@ -45,68 +44,54 @@ function prepareIngestion(db: DatabaseSync) {
 }
 
 export function ingestScoutResults(path: string, results: SignalWithPeople[]) {
-  mkdirSync(dirname(path), { recursive: true });
-  const db = new DatabaseSync(path, { enableForeignKeyConstraints: true, timeout: 5000 });
-  let transactionOpen = false;
+  return writeRadarDatabase(path, (db) => saveScoutResults(db, results));
+}
 
-  try {
-    db.exec("BEGIN IMMEDIATE");
-    transactionOpen = true;
-    migrateRadarDatabase(db);
+export function saveScoutResults(db: DatabaseSync, results: SignalWithPeople[]) {
+  const statements = prepareIngestion(db);
+  const report = { signals: results.length, observations: 0, peopleCreated: 0, linked: 0, unresolved: 0, conflicts: 0 };
+  for (const { signal, people } of results) {
+    const seenAt = new Date(signal.observedAt).toISOString();
+    statements.saveSignal.run(signal.url, signal.source, signal.title, signal.occurredAt ?? null, seenAt, seenAt, JSON.stringify(signal.extra));
 
-    const statements = prepareIngestion(db);
-    const report = { signals: results.length, observations: 0, peopleCreated: 0, linked: 0, unresolved: 0, conflicts: 0 };
-    for (const { signal, people } of results) {
-      const seenAt = new Date(signal.observedAt).toISOString();
-      statements.saveSignal.run(signal.url, signal.source, signal.title, signal.occurredAt ?? null, seenAt, seenAt, JSON.stringify(signal.extra));
+    const profileCounts = new Map<string, number>();
+    for (const person of people) {
+      const profileJson = JSON.stringify(person);
+      const occurrence = (profileCounts.get(profileJson) ?? 0) + 1;
+      profileCounts.set(profileJson, occurrence);
+      const observationKey = createHash("sha256").update(JSON.stringify([profileJson, occurrence])).digest("hex");
 
-      const profileCounts = new Map<string, number>();
-      for (const person of people) {
-        const profileJson = JSON.stringify(person);
-        const occurrence = (profileCounts.get(profileJson) ?? 0) + 1;
-        profileCounts.set(profileJson, occurrence);
-        const observationKey = createHash("sha256").update(JSON.stringify([profileJson, occurrence])).digest("hex");
-
-        const existingPersonId = statements.findObservation.get(signal.url, observationKey)?.person_id;
-        let personId = typeof existingPersonId === "string" ? existingPersonId : null;
-        let resolutionStatus = "linked";
-        if (!personId) {
-          const identifiers = profileIdentifiers(person, signal.url);
-          const matches = identifierOwners(identifiers, statements.findIdentifier);
-          if (!identifiers.length) {
-            resolutionStatus = "unresolved";
-          } else if (matches.size > 1) {
-            resolutionStatus = "conflict";
-          } else {
-            personId = matches.keys().next().value ?? null;
-            if (!personId) {
-              const { id, name, status, summary, notes, ...details } = personRecordSchema.parse({ ...person, id: randomUUID() });
-              statements.savePerson.run(id, name, status, summary ?? null, notes ?? null, JSON.stringify(details), seenAt, seenAt);
-              personId = id;
-              report.peopleCreated++;
-            }
-            for (const { kind, value, evidenceUrl } of identifiers) {
-              statements.saveIdentifier.run(kind, value, personId, evidenceUrl);
-            }
+      const existingPersonId = statements.findObservation.get(signal.url, observationKey)?.person_id;
+      let personId = typeof existingPersonId === "string" ? existingPersonId : null;
+      let resolutionStatus = "linked";
+      if (!personId) {
+        const identifiers = profileIdentifiers(person, signal.url);
+        const matches = identifierOwners(identifiers, statements.findIdentifier);
+        if (!identifiers.length) {
+          resolutionStatus = "unresolved";
+        } else if (matches.size > 1) {
+          resolutionStatus = "conflict";
+        } else {
+          personId = matches.keys().next().value ?? null;
+          if (!personId) {
+            const { id, name, status, summary, notes, ...details } = personRecordSchema.parse({ ...person, id: randomUUID() });
+            statements.savePerson.run(id, name, status, summary ?? null, notes ?? null, JSON.stringify(details), seenAt, seenAt);
+            personId = id;
+            report.peopleCreated++;
+          }
+          for (const { kind, value, evidenceUrl } of identifiers) {
+            statements.saveIdentifier.run(kind, value, personId, evidenceUrl);
           }
         }
-        statements.saveObservation.run(signal.url, observationKey, profileJson, personId, resolutionStatus, seenAt, seenAt);
-        report.observations++;
-        if (resolutionStatus === "linked") report.linked++;
-        else if (resolutionStatus === "unresolved") report.unresolved++;
-        else report.conflicts++;
       }
-    }
-    db.exec("COMMIT");
-    transactionOpen = false;
-    return report;
-  } finally {
-    try {
-      if (transactionOpen) db.exec("ROLLBACK");
-    } finally {
-      db.close();
+      statements.saveObservation.run(signal.url, observationKey, profileJson, personId, resolutionStatus, seenAt, seenAt);
+      report.observations++;
+      if (resolutionStatus === "linked") report.linked++;
+      else if (resolutionStatus === "unresolved") report.unresolved++;
+      else report.conflicts++;
     }
   }
+  return report;
 }
 
 export function scoutReviewQueue(path: string, limit: number, signalUrl?: string) {

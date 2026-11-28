@@ -23,7 +23,9 @@ export function paperResult(paper: ArxivCandidate | HuggingFacePaperCandidate | 
     extra = { paperId: paper.paperId, featuredOn: paper.featuredOn, upvotes: paper.upvotes };
   } else {
     url = conferencePaperUrl(paper);
-    extra = { paperId: paper.paperId, year: paper.year, presentation: paper.presentation, ...(paper.forumId && { forumId: paper.forumId }) };
+    extra = 'paperUrl' in paper
+      ? { paperId: paper.paperId, year: paper.year, paperUrl: paper.paperUrl }
+      : { paperId: paper.paperId, year: paper.year, presentation: paper.presentation, ...(paper.forumId && { forumId: paper.forumId }) };
   }
   return {
     signal: { url, source: paper.source, title: paper.title, occurredAt, observedAt, extra },

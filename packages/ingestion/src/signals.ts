@@ -24,6 +24,11 @@ export function readSignalsPage(path: string, requestedPage: number, pageSize: n
       WHERE signal_people.signal_url = ?
       ORDER BY people.name COLLATE NOCASE, people.id LIMIT 3
     `);
+    const findObservedNames = db.prepare(`
+      SELECT DISTINCT json_extract(observed_profile_json, '$.name') AS name
+      FROM signal_people WHERE signal_url = ? AND person_id IS NULL
+      ORDER BY name COLLATE NOCASE, name
+    `);
     const items = db.prepare(`
       SELECT url, source, title, occurred_at, first_seen_at,
         (SELECT COUNT(DISTINCT person_id) FROM signal_people WHERE signal_url = signals.url) AS linked_count,
@@ -41,6 +46,7 @@ export function readSignalsPage(path: string, requestedPage: number, pageSize: n
       unresolvedCount: Number(row.unresolved_count),
       conflictCount: Number(row.conflict_count),
       people: findPeople.all(String(row.url)).map((person) => ({ id: String(person.id), name: String(person.name) })),
+      observedNames: findObservedNames.all(String(row.url)).flatMap(({ name }) => typeof name === "string" && name ? [name] : []),
     }));
     const storedSources = db.prepare("SELECT DISTINCT source FROM signals ORDER BY source").all().map((row) => String(row.source));
 

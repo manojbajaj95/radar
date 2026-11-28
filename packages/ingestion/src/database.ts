@@ -1,9 +1,13 @@
-import { readFileSync, statSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync } from "node:fs";
+import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 const migrations = [
   new URL("./migrations/001-scout.sql", import.meta.url),
   new URL("./migrations/002-founder-reviews.sql", import.meta.url),
+  new URL("./migrations/003-scout-enrichment.sql", import.meta.url),
+  new URL("./migrations/004-scout-runs.sql", import.meta.url),
+  new URL("./migrations/005-follow-up.sql", import.meta.url),
 ];
 
 function schemaVersion(db: DatabaseSync) {
@@ -37,6 +41,25 @@ export function readRadarDatabase<T>(path: string, read: (db: DatabaseSync, vers
     const result = read(db, assertRadarSchema(db));
     db.exec("COMMIT");
     return result;
+  } finally {
+    db.close();
+  }
+}
+
+export function writeRadarDatabase<T>(path: string, write: (db: DatabaseSync) => T): T {
+  mkdirSync(dirname(path), { recursive: true });
+  const db = new DatabaseSync(path, { enableForeignKeyConstraints: true, timeout: 5000 });
+  try {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      migrateRadarDatabase(db);
+      const result = write(db);
+      db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
   } finally {
     db.close();
   }

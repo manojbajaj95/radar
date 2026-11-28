@@ -1,47 +1,18 @@
-import { defaultTreeAdapter as tree, parse, type DefaultTreeAdapterTypes } from 'parse5';
+import { defaultTreeAdapter as tree, parse } from 'parse5';
 import {
   arxivCandidateSchema, arxivCategories, arxivNewListingsUrl, arxivResultLimit,
   type ArxivCandidate, type ArxivCategory,
 } from '@boldcap/scout/arxiv-candidate';
 import { paperResult } from '@boldcap/scout/result';
 
-type Element = DefaultTreeAdapterTypes.Element;
-type ParentNode = DefaultTreeAdapterTypes.ParentNode;
+import { attribute, elements, findElement, hasClass, textContent } from './html.ts';
+
 type Edition = { editionDate: string; candidates: ArxivCandidate[] };
 type ObservedEdition = Edition & { observedAt: string };
 
 const cacheDuration = 5 * 60_000;
 let cached: { edition: ObservedEdition; expiresAt: number } | undefined;
 let pending: Promise<ObservedEdition> | undefined;
-
-function* elements(parent: ParentNode): Generator<Element> {
-  for (const child of parent.childNodes) {
-    if (!tree.isElementNode(child)) continue;
-    yield child;
-    yield* elements(child);
-  }
-}
-
-function findElement(parent: ParentNode, matches: (element: Element) => boolean) {
-  for (const element of elements(parent)) {
-    if (matches(element)) return element;
-  }
-}
-
-function attribute(element: Element, name: string) {
-  return element.attrs.find((attr) => attr.name === name)?.value;
-}
-
-function hasClass(element: Element, name: string) {
-  return attribute(element, 'class')?.split(/\s+/).includes(name);
-}
-
-function textContent(parent: ParentNode): string {
-  return parent.childNodes.map((child) => {
-    if (tree.isTextNode(child)) return child.value;
-    return tree.isElementNode(child) ? textContent(child) : '';
-  }).join('').replace(/\s+/g, ' ');
-}
 
 function readEdition(html: string): Edition {
   const content = findElement(parse(html), (element) => attribute(element, 'id') === 'content-inner');

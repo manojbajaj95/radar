@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { SignalWithPeople } from '@boldcap/domain/signal';
 import { arxivCandidateSchema, type ArxivCandidate } from '@boldcap/scout/arxiv-candidate';
-import { conferenceLabel, conferencePaperCandidateSchema, type ConferencePaperCandidate } from '@boldcap/scout/conference-paper-candidate';
+import { conferenceLabel, conferencePaperCandidateSchema, conferenceSourceSchema, type ConferencePaperCandidate } from '@boldcap/scout/conference-paper-candidate';
 import { githubTrendingCandidateSchema, githubTrendingSignal } from '@boldcap/scout/github-trending-candidate';
 import { hackerNewsCandidateSchema, type HackerNewsCandidate } from '@boldcap/scout/hacker-news-candidate';
 import { huggingFacePaperCandidateSchema, type HuggingFacePaperCandidate } from '@boldcap/scout/hugging-face-paper-candidate';
@@ -9,8 +9,8 @@ import { trendshiftCandidateSchema, type TrendshiftCandidate } from '@boldcap/sc
 
 export { githubOrigin, trendingUrl, trendingArchiveUrl } from '@boldcap/scout/github-trending-candidate';
 export {
-  conferenceCatalogUrl, conferenceLabel, conferencePaperUrl,
-  conferenceYearSchema, defaultConferenceYear, type ConferencePaperCandidate,
+  conferenceCatalogUrl, conferenceDefaultYear, conferenceLabel, conferenceLabels, conferencePaperUrl,
+  conferenceSourceSchema, conferenceYearSchema, defaultConferenceYear, type ConferencePaperCandidate,
 } from '@boldcap/scout/conference-paper-candidate';
 export { hackerNewsLinks, hackerNewsUrl } from '@boldcap/scout/hacker-news-candidate';
 export { huggingFacePaperDateSchema, huggingFacePaperUrl, huggingFacePapersUrl, huggingFaceToday, type HuggingFacePaperCandidate } from '@boldcap/scout/hugging-face-paper-candidate';
@@ -48,7 +48,7 @@ export function isArxiv(candidate: ScoutCandidate): candidate is ArxivCandidate 
 }
 
 export function isConferencePaper(candidate: ScoutCandidate): candidate is ConferencePaperCandidate {
-  return 'source' in candidate && (candidate.source === 'icml' || candidate.source === 'neurips');
+  return 'source' in candidate && conferenceSourceSchema.safeParse(candidate.source).success;
 }
 
 export function isHackerNews(candidate: ScoutCandidate): candidate is HackerNewsCandidate {

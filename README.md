@@ -10,7 +10,7 @@ Boldcap’s standalone investment intelligence system. The current workflow disc
 - `packages/scout`: on-demand discovery. Run `yarn workspace @boldcap/scout <source>` from the repository root. Each JSON result has a `signal` with its canonical URL, source, and `extra` metadata, plus a `people` array of the people the source associates with it.
   - `arxiv` lists all matching papers in the latest dated Computer Science edition across the eight Scout categories.
   - `hugging-face-papers [YYYY-MM-DD]` lists the selected daily edition by upvotes. The date defaults to today.
-  - `icml [YYYY]` and `neurips [YYYY]` list public accepted main-track papers and their named authors from the annual conference catalogs. The default edition is 2026.
+  - `icml [YYYY]`, `neurips [YYYY]`, `iclr [YYYY]`, `colm [YYYY]`, `cvpr [YYYY]`, `iccv [YYYY]`, `acl [YYYY]`, `emnlp [YYYY]`, `naacl [YYYY]`, `mlsys [YYYY]`, and `osdi [YYYY]` list public main-track papers and their named authors. The default edition is 2026, except ICCV and NAACL default to 2025. ACL Anthology sources read the main, long, and short paper volumes identified by the Anthology's year-based IDs.
   - `hacker-news` lists Show HN and Launch HN stories from the past 24 hours, including posts with only a discussion link.
   - `github-prs` lists pull requests opened in the past 24 hours and still open across the 20-repository watchlist. Each result includes the author's GitHub profile and the PR link. Public requests work without credentials. Set `GITHUB_TOKEN` locally if you need a higher API quota.
   - `github-trending` lists first recorded repositories from GitHub’s all-language Daily Trending list, with all eligible contributors listed for each repository. It checks [GitStock daily snapshots](https://gitstock.org/docs/trending) from each repository’s creation date, skips repeats and incomplete history, and filters bot, agent, and unnamed accounts. The result can be empty. Earlier appearances between archive captures may be missed.
@@ -27,11 +27,14 @@ Open `/chat` to research a founder and preview a cited review. Approve the save 
 Run these commands from the repository root:
 
 ```sh
-yarn workspace @boldcap/scout arxiv | yarn workspace @boldcap/ingestion ingest
+yarn workspace @boldcap/ingestion scout-run arxiv
+yarn workspace @boldcap/ingestion scout-run hugging-face-papers 2026-11-25
 yarn workspace @boldcap/ingestion review --limit 10
 ```
 
-Scout fetches JSON on demand. The explicit ingest command saves it to `.local/radar.sqlite`. Pass a JSON file to `ingest` to replay a saved batch, or use `--db path` on either command to select another database.
+The `scout-run` command and the **Run Scout** form share run history in `.local/radar.sqlite`. A completed run returns **Already ingested** before contacting the source. Hugging Face uses the edition date (today in UTC by default), conferences use the edition year, and rolling sources use the UTC day plus the topic when applicable. Failed attempts and empty dated editions can be retried.
+
+For discovery only, run the source in `@boldcap/scout` to emit JSON. For manual imports, pass a JSON file or pipe Scout output to `@boldcap/ingestion ingest`. Manual imports upsert exact URLs and do not record completed runs. Pass `--db path` to an ingestion command to select another database.
 
 Ingestion matches GitHub, LinkedIn, and ORCID profile links by their normalized identifiers. It links observations to existing People and creates a Person with status `new` when a recognized identifier has no owner. Each source observation stays with its signal. Name-only observations and profiles whose identifiers point to different People appear in the read-only review queue. Use `review --signal <url>` to inspect the evidence for a particular result.
 
@@ -49,6 +52,58 @@ yarn check
 For fnm, use `fnm use` in place of `nvm use`. The root lockfile covers the active packages. Local workspace dependencies use `workspace:*`. `yarn check` runs type checking and lint.
 
 ## Person enrichment
+
+Run the end-to-end follow-up workflow for a saved signal:
+
+```sh
+yarn workspace @boldcap/ingestion follow-up --signal <signal-url> --dry-run
+yarn workspace @boldcap/ingestion follow-up --signal <signal-url> --limit 3
+yarn workspace @boldcap/ingestion follow-up --signal <signal-url> --reviewed profiles.json
+```
+
+The initial policy records `worth_follow_up = true` for every observation. The decision gates Exa research and leaves Scout ingestion and Person creation independent. The report counts excluded observations and distinct linked People by reason. `--dry-run` reports the saved decisions and jobs without writing or calling Exa.
+
+The workflow saves one Exa job per verified Person and holds unresolved identity research against its observation. To approve a cited identity match, use the same reviewed profile file format as `enrich-apply`. Follow-up reuses the approved research once the observation is linked. Person jobs save cited findings and can fill a blank summary when Exa corroborates the identity and summary. `--limit` caps new Exa calls per invocation. Use `--retry` to rerun a failed job or reclaim a job that has been running for at least five minutes.
+
+Link saved ICLR or ICML 2026 authors to existing People by ORCID:
+
+```sh
+mkdir -p .local
+yarn workspace @boldcap/scout iclr-author-identities > .local/iclr-author-identities.json
+yarn workspace @boldcap/ingestion link-iclr-authors .local/iclr-author-identities.json
+yarn workspace @boldcap/scout icml-author-identities > .local/icml-author-identities.json
+yarn workspace @boldcap/ingestion link-icml-authors .local/icml-author-identities.json
+```
+
+Scout checks public OpenReview authorship metadata against the official conference roster and reads the OpenReview-to-ORCID associations from pinned ACL Anthology paper metadata. Ingestion uses the ORCID to link existing People, saves the evidence, and preserves existing profiles. Authors without matching evidence or a saved ORCID owner stay unresolved.
+
+Pass `--seed` to `link-icml-authors` to create one Person per corroborated ORCID without an owner. An existing observation link or a same-name profile without an ORCID leaves the candidate for review.
+
+Link additional NeurIPS papers to People whose profile was already reviewed on a NeurIPS paper from the same edition:
+
+```sh
+yarn workspace @boldcap/scout neurips-author-identities 2026 > .local/neurips-author-identities.json
+yarn workspace @boldcap/ingestion link-neurips-authors .local/neurips-author-identities.json
+```
+
+The NeurIPS catalog author ID applies within that edition. The link records the original reviewed observation and the catalog as evidence.
+
+Preview Exa research for unresolved observations on a saved Scout signal:
+
+```sh
+yarn workspace @boldcap/ingestion enrich-preview --signal https://huggingface.co/papers/2611.25403 --limit 3
+```
+
+Set `EXA_API_KEY` in the root `.env.local`. The preview sends public source context to Exa and returns cited findings, one-line summaries where available, and Exa's proposed identity status. Review the cited identity evidence before relying on a suggested profile match. The preview reads SQLite without writing to it.
+
+To research every unresolved author observation in a saved Hugging Face edition and save the cited findings:
+
+```sh
+yarn workspace @boldcap/ingestion enrich-preview --edition 2026-11-25 > .local/author-research.jsonl
+yarn workspace @boldcap/ingestion enrich-apply "$PWD/.local/author-research.jsonl"
+```
+
+To also link reviewed profiles, pass `--reviewed` with a JSON array of entries containing `signalUrl`, `observationKey`, `profileUrl`, and `evidenceUrls`. Each entry selects one corroborated GitHub, LinkedIn, or ORCID profile from the preview. You can save a batch first and reapply it with reviewed profiles later. Radar uses the original saved findings for approval and retains the original Scout observation. Reapplying the same selections reuses the saved results.
 
 Call `enrichPeople` from `@boldcap/research` on the server and supply `PARALLEL_API_KEY` through server-side configuration. Each row can use any combination of name, LinkedIn URL, X or GitHub handle or profile URL, personal website, and company as an identity hint. Use `handle` when the platform is unknown. The function returns one result per input in the same order, with identity status, findings, conflicts, and available citations and confidence.
 

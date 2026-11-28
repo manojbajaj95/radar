@@ -8,15 +8,26 @@
     "./people": "./src/people.ts",
     "./founder-reviews": "./src/founder-reviews.ts",
     "./signals": "./src/signals.ts",
-    "./scout-ingestion": "./src/scout-ingestion.ts"
+    "./scout-ingestion": "./src/scout-ingestion.ts",
+    "./scout-run": "./src/scout-run.ts"
   },
   "scripts": {
     "ingest": "node src/cli.ts ingest",
+    "scout-run": "node src/cli.ts scout-run",
+    "follow-up": "node src/cli.ts follow-up",
+    "link-iclr-authors": "node src/cli.ts link-iclr-authors",
+    "link-icml-authors": "node src/cli.ts link-icml-authors",
+    "link-neurips-authors": "node src/cli.ts link-neurips-authors",
     "review": "node src/cli.ts review",
+    "enrich-preview": "node src/cli.ts enrich-preview",
+    "enrich-apply": "node src/cli.ts enrich-apply",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@boldcap/domain": "workspace:*"
+    "@boldcap/domain": "workspace:*",
+    "@boldcap/research": "workspace:*",
+    "@boldcap/scout": "workspace:*",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "26.6.6",

@@ -152,7 +152,8 @@ export function ReviewChat({ initialDraft = "" }: { initialDraft?: string }) {
                   if (part.type === "tool-searchWeb") {
                     const output = part.state === "output-available" ? part.output : undefined;
                     const detail = part.state === "output-error" ? part.errorText
-                      : output?.error ?? (output?.sources ? `Found ${output.sources.length} sources` : "Searching public sources…");
+                      : output && "error" in output ? output.error
+                        : output ? `Found ${output.sources.length} sources` : "Searching public sources…";
                     return <p key={key} className="text-sm text-muted-foreground">{detail}</p>;
                   }
                   if (part.type === "tool-lookupRadarPerson") {
