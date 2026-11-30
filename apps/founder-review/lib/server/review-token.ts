@@ -7,7 +7,7 @@ function key() {
   return createHash("sha256").update("founder-review:v1:").update(env("REVIEW_SIGNING_SECRET")).digest();
 }
 
-type ApprovalKind = "approval" | "crm-approval" | "radar-review";
+type ApprovalKind = "approval" | "crm-approval" | "radar-review" | "enrichment" | "review-evidence";
 
 export async function seal<T extends object>(value: T, subject: string, kind: ApprovalKind) {
   return new EncryptJWT({ value }).setProtectedHeader({ alg: "dir", enc: "A256GCM" })

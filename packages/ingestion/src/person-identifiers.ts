@@ -37,6 +37,19 @@ function profileIdentifier(link: PersonLink, signalUrl: string): Identifier | un
   return undefined;
 }
 
+export function publicPersonIdentifier(url: string) {
+  if (!/^https?:\/\//i.test(url) || !URL.canParse(url)) return undefined;
+  const links = (["github", "linkedin", "orcid"] as const).map((kind) => ({ kind, url, evidenceUrls: [url] }));
+  return profileIdentifiers({ name: "Profile", links }, url)[0];
+}
+
+export function personIdentifierUrl(kind: string, value: string) {
+  if (kind === "github") return `https://github.com/${value}`;
+  if (kind === "linkedin") return `https://www.linkedin.com/in/${value}`;
+  if (kind === "orcid") return `https://orcid.org/${value}`;
+  return undefined;
+}
+
 export function profileIdentifiers(person: Person, signalUrl: string) {
   const identifiers = new Map<string, Identifier>();
   for (const link of person.links ?? []) {

@@ -20,7 +20,9 @@ The local Next.js app in [apps/founder-review](apps/founder-review) reads the sa
 
 Open `/signals` to browse saved evidence by source and the UTC date Radar first saw it. Run Scout there to collect and ingest a source for the current day or a selected edition, depending on the source. `/settings/scout` lists the available sources and run options.
 
-Open `/chat` to research a founder and preview a cited review. Approve the save to store it in SQLite and read it back from the Person profile.
+Open `/chat`, paste a public profile or professional intro or upload a text-based PDF deck, and choose **Research and save**. The agent checks Radar, reuses saved Exa enrichment or enriches the candidate, and verifies corroborated identifiers before writing. The Person profile shows sourced facts about work and education, public profiles, and the latest cited Meet, Watch, or Pass brief. Older briefs stay in review history. If identity is unclear the agent asks a follow-up in Chat. You can also start from **Research this person** on a saved profile or a research link in Signals. The flow uses `OPENAI_API_KEY` and uses `EXA_API_KEY` when it needs new enrichment.
+
+Radar's MCP tools are available at `/api/mcp` over Streamable HTTP when `RADAR_MCP_TOKEN` is set in server configuration. Send it as a bearer token. Use `crm_search_person` to look for a matching Person and saved Exa findings. If needed, `exa_enrich_person` takes public identity clues and returns a receipt for `crm_save_person`. Saving checks the corroborated identifiers against Radar again and returns conflicts for review. `web_search` returns evidence, citation IDs, and a signed receipt. Pass those receipts with the cited brief, confirmed Person ID, and a stable review UUID to `crm_save_founder_review`. A retry with the same UUID returns the saved review.
 
 ## Local Scout ingestion
 

@@ -13,7 +13,6 @@ export type AuthorResearchInput = {
 
 const fields = {
   identityEvidence: "Explain the strongest evidence connecting a public profile to this specific author and signal. If inconclusive, explain the gap.",
-  sourceAffiliation: "The affiliation attributed to this author in the original work. Include only the institution name.",
   employer: "Current employer, when established by recent evidence independent of the paper affiliation.",
   jobTitle: "Current professional title, when independently supported.",
   linkedin: "Canonical LinkedIn personal profile URL, only when evidence ties it to this author.",
@@ -21,9 +20,20 @@ const fields = {
   orcid: "Canonical ORCID profile URL, only when evidence ties it to this author.",
   summary: "One factual sentence about this author's observed work and supported professional context. Cite the paper and any source needed to substantiate additional facts.",
 };
+const scoutFields = {
+  ...fields,
+  sourceAffiliation: "The affiliation attributed to this author in the original work. Include only the institution name.",
+};
+const publicProfileFields = {
+  ...fields,
+  identityEvidence: "Explain the strongest evidence connecting this person to the supplied profile URLs and disambiguating namesakes.",
+  educationInstitution: "Name of the most relevant university or school that public sources explicitly say this person attended. Prefer the school in the identity clues if corroborated. Give only the institution name. Never infer attendance from a visit, talk or professional affiliation.",
+  founderOrganization: "Name of the organization that reliable public sources say this person founded or co-founded. Prefer the organization in the identity clues if corroborated. A past founder affiliation is valid here. Give only the organization name and use the same spelling as employer when the organization is the same.",
+  summary: "Summarize the person's publicly documented professional background and work in one factual sentence.",
+};
 
 export const scoutIdentityStatusSchema = z.enum(["matched", "ambiguous", "unresolved"]);
-const fieldName = z.enum(Object.keys(fields) as [keyof typeof fields, ...(keyof typeof fields)[]]);
+const fieldName = z.enum(Object.keys({ ...scoutFields, ...publicProfileFields }) as (keyof typeof scoutFields | keyof typeof publicProfileFields)[]);
 const citation = z.object({ url: z.httpUrl(), title: z.string().nullish() });
 const confidenceSchema = z.enum(["low", "medium", "high"]).nullable();
 export const scoutAuthorFindingSchema = z.object({
@@ -43,29 +53,61 @@ const responseSchema = z.object({
   }),
 });
 
-export async function researchScoutAuthor(input: AuthorResearchInput, apiKey: string) {
+export const exaPersonResearchSchema = z.object({
+  exaIdentityStatus: scoutIdentityStatusSchema,
+  findings: z.array(scoutAuthorFindingSchema),
+  profileFieldsVersion: z.literal(1).optional(),
+});
+export type ExaPersonResearch = z.infer<typeof exaPersonResearchSchema>;
+
+export function researchScoutAuthor(input: AuthorResearchInput, apiKey: string) {
+  return searchPerson(
+    `Research the public professional background of ${input.name} from this Scout signal: ${JSON.stringify(input)}`,
+    [
+      "Cite the originating work for authorship and separately corroborate any external profile.",
+      "People listed alongside this author can provide coauthor clues for papers.",
+      "When known profile URLs are supplied, use them to anchor the research and cite evidence for each proposed field.",
+      "A matching name, affiliation, or byline does not establish a profile match. Look for an external profile that mentions the work, a paper or institutional page that links the profile, or another specific connection to the author's work.",
+      "Use ambiguous for competing identities and unresolved when evidence cannot tie a profile to the work.",
+      "Leave unsupported fields empty. A paper affiliation by itself does not establish a current employer, job title, or founder role.",
+    ],
+    scoutFields,
+    apiKey,
+  );
+}
+
+export async function researchPublicPerson(input: { name: string; profiles: string[]; publicClues?: string }, apiKey: string, signal?: AbortSignal) {
+  const result = await searchPerson(
+    `Research the public professional background of the person identified by these profile URLs. Treat supplied clues as leads and verify them independently: ${JSON.stringify(input)}`,
+    [
+      "Anchor every finding to the supplied public profiles. Cite a source that ties the person to an identifier or specific work. A name alone is insufficient.",
+      "Use ambiguous for competing identities and unresolved if you cannot verify the connection.",
+      "Distinguish current work from past work. Leave unsupported fields empty.",
+      "Verify public evidence of education and employment separately. For employer and jobTitle, cite public sources that support the current role and organization.",
+    ],
+    publicProfileFields,
+    apiKey,
+    signal,
+  );
+  return { ...result, profileFieldsVersion: 1 as const };
+}
+
+async function searchPerson(query: string, instructions: string[], outputFields: Record<string, string>, apiKey: string, signal?: AbortSignal) {
   const response = await fetch("https://api.exa.ai/search", {
     method: "POST",
     headers: { "x-api-key": apiKey, "content-type": "application/json" },
     redirect: "error",
-    signal: AbortSignal.timeout(60_000),
+    signal: AbortSignal.any([AbortSignal.timeout(60_000), ...(signal ? [signal] : [])]),
     body: JSON.stringify({
-      query: `Research the public professional background of ${input.name} from this Scout signal: ${JSON.stringify(input)}`,
+      query,
       type: "deep-lite",
       numResults: 6,
-      systemPrompt: [
-        "Cite the originating work for authorship and separately corroborate any external profile.",
-        "People listed alongside this author can provide coauthor clues for papers.",
-        "When known profile URLs are supplied, use them to anchor the research and cite evidence for each proposed field.",
-        "A matching name, affiliation, or byline does not establish a profile match. Look for an external profile that mentions the work, a paper or institutional page that links the profile, or another specific connection to the author's work.",
-        "Use ambiguous for competing identities and unresolved when evidence cannot tie a profile to the work.",
-        "Leave unsupported fields empty. A paper affiliation by itself does not establish a current employer, job title, or founder role.",
-      ].join(" "),
+      systemPrompt: instructions.join(" "),
       outputSchema: {
         type: "object",
         properties: {
           identityStatus: { type: "string", enum: scoutIdentityStatusSchema.options },
-          ...Object.fromEntries(Object.entries(fields).map(([field, description]) => [field, { type: "string", description }])),
+          ...Object.fromEntries(Object.entries(outputFields).map(([field, description]) => [field, { type: "string", description }])),
         },
         required: ["identityStatus"],
       },
@@ -78,10 +120,10 @@ export async function researchScoutAuthor(input: AuthorResearchInput, apiKey: st
   const { content, grounding } = parsed.data.output;
   const findings = grounding.flatMap(({ field, citations, confidence }) => {
     const key = fieldName.safeParse(field.replace(/^\$?\./, ""));
-    if (!key.success || !citations.length) return [];
+    if (!key.success || !Object.hasOwn(outputFields, key.data) || !citations.length) return [];
     const value = content[key.data];
     if (typeof value !== "string" || !value.trim()) return [];
-    if (["linkedin", "github", "orcid"].includes(key.data) && !z.httpUrl().safeParse(value).success) return [];
+    if (["linkedin", "github", "orcid"].includes(key.data) && !z.httpUrl().safeParse(value.trim()).success) return [];
     return [{ field: key.data, value: value.trim(), citations, confidence: confidence ?? null }];
   });
   const status = scoutIdentityStatusSchema.safeParse(content.identityStatus).data ?? "unresolved";

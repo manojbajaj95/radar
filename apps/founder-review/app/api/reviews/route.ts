@@ -15,11 +15,12 @@ export async function POST(request: Request) {
     assertLocal(request);
     const { token } = approvalInput.parse(await readJson(request, 210_000));
     const approval = radarApprovalSchema.parse(await open<unknown>(token, localReviewer, "radar-review"));
-    const { person, evidenceUrl } = founderReviewPerson(approval.profile);
+    const subject = approval.profile.researchBrief
+      ? { existingPersonOnly: true as const }
+      : founderReviewPerson(approval.profile);
     const saved = saveFounderReview(radarDatabasePath(), {
       ...approval,
-      person,
-      evidenceUrl,
+      ...subject,
       profileJson: JSON.stringify(approval.profile),
       approvedAt: new Date().toISOString(),
       approvedBy: localReviewer,

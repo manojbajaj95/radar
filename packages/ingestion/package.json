@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     "./people": "./src/people.ts",
+    "./person-research": "./src/person-research.ts",
     "./founder-reviews": "./src/founder-reviews.ts",
     "./signals": "./src/signals.ts",
     "./scout-ingestion": "./src/scout-ingestion.ts",

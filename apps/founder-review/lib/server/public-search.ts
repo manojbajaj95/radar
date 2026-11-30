@@ -17,7 +17,8 @@ const searchResponse = z.object({
 
 let retryParallelAfter = 0;
 
-export async function publicSearch(queries: string[], objective: string, signal: AbortSignal): Promise<Omit<Source, "id">[]> {
+export async function publicSearch(queries: string[], objective: string, signal: AbortSignal,
+  sanitizeUrl = publicUrl): Promise<Omit<Source, "id">[]> {
   const key = process.env.PARALLEL_API_KEY?.trim();
   if (key && Date.now() > retryParallelAfter) {
     try {
@@ -31,7 +32,7 @@ export async function publicSearch(queries: string[], objective: string, signal:
       if (response.ok) {
         const { results } = searchResponse.parse(await response.json());
         const sources = results.slice(0, 6).flatMap(({ title, url, excerpts }) => {
-          const safe = publicUrl(url);
+          const safe = sanitizeUrl(url);
           const excerpt = excerpts?.join(" ").trim().slice(0, 1800);
           return safe && excerpt ? [{ kind: "web" as const, label: title.slice(0, 180), url: safe, excerpt }] : [];
         });
@@ -62,7 +63,7 @@ Queries: ${queries.join("; ")}`,
       if (part.type !== "text") continue;
       for (const citation of part.citations ?? []) {
         if (citation.source.sourceType !== "url") continue;
-        const url = publicUrl(citation.source.url);
+        const url = sanitizeUrl(citation.source.url);
         if (!url || results.has(url)) continue;
         const quoteEnd = citation.startIndex ?? citation.endIndex ?? 0;
         const beforeCitation = part.text.slice(0, quoteEnd).trimEnd();

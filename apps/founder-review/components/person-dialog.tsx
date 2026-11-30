@@ -19,13 +19,13 @@ export function PersonDialog({ name, closeHref, triggerId, children }: {
       setOpen(nextOpen);
       if (!nextOpen) router.replace(closeHref, { scroll: false });
     }}>
-      <DialogContent className="radar-dialog p-5 sm:p-8" finalFocus={() => (
+      <DialogContent className="radar-dialog max-w-3xl p-5 sm:p-8" finalFocus={() => (
         (triggerId ? document.getElementById(triggerId) : null) ?? document.getElementById("people-title")
       )}>
         <DialogTitle className="pr-10 font-heading text-3xl leading-tight break-words text-balance sm:text-4xl">
           {name}
         </DialogTitle>
-        <DialogDescription className="sr-only">Saved profile details and Scout evidence.</DialogDescription>
+        <DialogDescription className="sr-only">Saved profile details, sources, and the latest research brief.</DialogDescription>
         {children}
       </DialogContent>
     </Dialog>

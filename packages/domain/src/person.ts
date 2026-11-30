@@ -4,6 +4,8 @@ const text = z.string().trim().min(1);
 const url = z.httpUrl();
 const year = z.number().int().min(1).max(9999);
 const evidenceUrls = z.array(url).default([]);
+const learnedAt = z.iso.datetime();
+const personEvidenceSchema = z.object({ evidenceUrls, learnedAt });
 
 export const personLinkSchema = z.object({
   kind: z.enum([
@@ -37,6 +39,7 @@ export const educationSchema = z.object({
   endYear: year.optional(),
   status: z.enum(['completed', 'in-progress', 'not-completed', 'unknown']).default('unknown'),
   evidenceUrls,
+  learnedAt: learnedAt.optional(),
 });
 
 export const companySchema = z.object({
@@ -47,13 +50,15 @@ export const companySchema = z.object({
 });
 
 export const companyAffiliationSchema = z.object({
-  companyId: companySchema.shape.id,
+  companyId: companySchema.shape.id.optional(),
+  organizationName: text.optional(),
   title: text.optional(),
   startYear: year.optional(),
   endYear: year.optional(),
   status: z.enum(['current', 'former', 'unknown']).default('unknown'),
   evidenceUrls,
-});
+  learnedAt: learnedAt.optional(),
+}).refine(({ companyId, organizationName, title }) => !!(companyId || organizationName || title));
 
 export const personStatusSchema = z.enum(['new', 'pass', 'meet', 'watch']);
 
@@ -61,6 +66,8 @@ export const personSchema = z.object({
   name: text,
   aliases: z.array(text).optional(),
   summary: text.optional(),
+  summaryEvidence: personEvidenceSchema.optional(),
+  identityEvidence: personEvidenceSchema.extend({ description: text }).optional(),
   notes: text.optional(),
   links: z.array(personLinkSchema).optional(),
   education: z.array(educationSchema).optional(),

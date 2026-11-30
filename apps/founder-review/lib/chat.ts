@@ -1,7 +1,6 @@
-import type { InferUITools, UIMessage } from "ai";
-import type { ScoutCandidate } from "@boldcap/scout";
-import type { AssessmentView, Brief, CompanyCandidate, FounderSubject, Source } from "./review";
-import type { chatTools } from "./server/chat-tools";
+import type { UIMessage } from "ai";
+import { z } from "zod";
+import { founderProfileSchema, type Brief, type CompanyCandidate, type FounderSubject, type Source } from "./review";
 
 export type LegacyProfile = {
   founder: string | FounderSubject;
@@ -10,11 +9,17 @@ export type LegacyProfile = {
   sources: Source[];
 };
 
-type LegacyAssessment = LegacyProfile & Pick<AssessmentView, "token" | "preview">;
+export const savedResearchReviewSchema = z.object({
+  person: z.object({ id: z.string(), name: z.string() }),
+  reviewId: z.uuid(),
+  personUrl: z.string(),
+  profile: founderProfileSchema,
+});
 
-export type FounderChatMessage = UIMessage<unknown, { scout: ScoutCandidate }, InferUITools<ReturnType<typeof chatTools>["tools"]> & {
-  researchFounder: {
-    input: { focus?: string };
-    output: { assessment: LegacyAssessment; error?: never } | { error: string; assessment?: never };
-  };
-}>;
+export const chatResearchSchema = z.discriminatedUnion("kind", [
+  savedResearchReviewSchema.extend({ kind: z.literal("brief") }),
+  z.object({ kind: z.literal("clarification"), question: z.string() }),
+  z.object({ kind: z.literal("answer"), reply: z.string() }),
+]);
+
+export type FounderChatMessage = UIMessage<unknown, { research: z.infer<typeof chatResearchSchema> }>;

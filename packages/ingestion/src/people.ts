@@ -1,6 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
 import { personRecordSchema, personStatusSchema, type PersonRecord, type PersonStatus } from "@boldcap/domain/person";
+import { researchBriefSchema, reviewSourceSchema, type ResearchBrief, type ReviewSource } from "@boldcap/domain/research-brief";
+import type { ExaPersonResearch } from "@boldcap/research/exa";
+import { z } from "zod";
 import { readRadarDatabase } from "./database.ts";
+import { readPersonEnrichment } from "./person-research.ts";
 
 type PersonListItem = {
   id: string;
@@ -9,13 +13,38 @@ type PersonListItem = {
   signalCount: number;
 };
 
+const savedResearchBriefSchema = z.object({
+  researchBrief: researchBriefSchema,
+  sources: z.array(reviewSourceSchema),
+});
+
 export type PersonProfile = PersonRecord & {
   createdAt: string;
   updatedAt: string;
   identifiers: { kind: string; value: string; evidenceUrl: string }[];
   signals: { url: string; source: string; title: string; occurredAt: string | null; firstLinkedAt: string }[];
+  enrichmentFindings: ExaPersonResearch["findings"];
   reviews: { id: string; reviewedAt: string; approvedAt: string; approvedBy: string; profileJson: string }[];
+  researchBrief?: ResearchBrief & {
+    reviewId: string; savedAt: string; reviewedAt: string; approvedBy: string; sources: ReviewSource[];
+  };
 };
+
+function latestResearchBrief(reviews: PersonProfile["reviews"]): PersonProfile["researchBrief"] {
+  for (const review of reviews) {
+    const result = savedResearchBriefSchema.safeParse(JSON.parse(review.profileJson));
+    if (result.success) {
+      return {
+        ...result.data.researchBrief,
+        sources: result.data.sources,
+        reviewId: review.id,
+        savedAt: review.approvedAt,
+        reviewedAt: review.reviewedAt,
+        approvedBy: review.approvedBy,
+      };
+    }
+  }
+}
 
 function readProfile(db: DatabaseSync, id: string, version: number): PersonProfile | null {
   const row = db.prepare("SELECT * FROM people WHERE id = ?").get(id);
@@ -62,7 +91,11 @@ function readProfile(db: DatabaseSync, id: string, version: number): PersonProfi
     profileJson: String(review.profile_json),
   })) : [];
 
-  return { ...person, createdAt: String(row.created_at), updatedAt: String(row.updated_at), identifiers, signals, reviews };
+  return {
+    ...person, createdAt: String(row.created_at), updatedAt: String(row.updated_at),
+    identifiers, signals, reviews, researchBrief: latestResearchBrief(reviews),
+    enrichmentFindings: readPersonEnrichment(db, version, id)?.findings ?? [],
+  };
 }
 
 export function readPeoplePage(path: string, requestedPage: number, pageSize: number, personId?: string): {

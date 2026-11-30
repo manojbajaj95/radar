@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { researchBriefSchema, reviewSourceSchema } from "@boldcap/domain/research-brief";
 
 export const MAX_PDF_BYTES = 4 * 1024 * 1024;
 export const MAX_INTRO_LENGTH = 8_000;
@@ -41,14 +42,6 @@ const briefSchema = z.object({
     value: z.string().trim().min(1).max(400),
     sourceId: z.string().max(32),
   })).max(5),
-});
-
-const sourceSchema = z.object({
-  id: z.string(),
-  label: z.string(),
-  kind: z.enum(["intro", "deck", "web", "crm", "scout"]),
-  url: z.string().optional(),
-  excerpt: z.string(),
 });
 
 const sourceIds = z.array(z.string().max(64)).max(6);
@@ -98,14 +91,14 @@ export const founderProfileInputSchema = z.object({
   }),
 });
 
-export const founderProfileSchema = founderProfileInputSchema.extend({ sources: z.array(sourceSchema) });
+export const founderProfileSchema = founderProfileInputSchema.extend({ sources: z.array(reviewSourceSchema), researchBrief: researchBriefSchema.optional() });
 
 export type FounderProfileInput = z.infer<typeof founderProfileInputSchema>;
 export type FounderProfile = z.infer<typeof founderProfileSchema>;
 export type Brief = z.infer<typeof briefSchema>;
 export type FounderSubject = z.infer<typeof founderSubjectSchema>;
 export type CompanyCandidate = z.infer<typeof companyCandidateSchema>;
-export type Source = z.infer<typeof sourceSchema>;
+export type Source = z.infer<typeof reviewSourceSchema>;
 export type FounderRecord = {
   id: string;
   companyId: string | null;
