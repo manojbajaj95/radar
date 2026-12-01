@@ -5,6 +5,7 @@
   "license": "UNLICENSED",
   "type": "module",
   "exports": {
+    "./chat-threads": "./src/chat-threads.ts",
     "./people": "./src/people.ts",
     "./person-research": "./src/person-research.ts",
     "./founder-reviews": "./src/founder-reviews.ts",

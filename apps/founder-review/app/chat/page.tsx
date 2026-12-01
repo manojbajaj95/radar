@@ -1,23 +1,33 @@
+import { readChatThreads } from "@boldcap/ingestion/chat-threads";
 import { readPersonReference } from "@boldcap/ingestion/person-research";
+import { validateUIMessages } from "ai";
 import type { Metadata } from "next";
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { RadarShell } from "@/components/radar-shell";
 import { ReviewChat } from "@/components/review-chat";
+import { chatResearchSchema, type FounderChatMessage } from "@/lib/chat";
 import { assertLocalRadarPage, radarDatabasePath } from "@/lib/server/radar-database";
 
 export const metadata: Metadata = { title: "Chat · Boldcap Radar" };
 
 export default async function Chat({ searchParams }: PageProps<"/chat">) {
   await assertLocalRadarPage();
-  const { signal, person: requestedPerson } = await searchParams;
-  const url = z.httpUrl().max(2000).safeParse(signal).data;
-  const personId = z.string().min(1).max(140).safeParse(requestedPerson).data;
-  const person = personId ? readPersonReference(radarDatabasePath(), personId) : null;
+  const { signal, person: requestedPerson, thread: requestedThread } = await searchParams;
+  const threadId = z.uuid().safeParse(requestedThread).data ?? randomUUID();
+  const path = radarDatabasePath();
+  const { recent, thread } = readChatThreads(path, threadId);
+  const url = thread ? undefined : z.httpUrl().max(2000).safeParse(signal).data;
+  const personId = thread ? thread.personId : z.string().min(1).max(140).safeParse(requestedPerson).data;
+  const person = personId ? readPersonReference(path, personId) : null;
+  const initialMessages = thread ? await validateUIMessages<FounderChatMessage>({
+    messages: thread.messages, dataSchemas: { research: chatResearchSchema },
+  }) : [];
   const initialDraft = url ? `Research the founder or builder behind this signal. Verify their identity and role using public sources.\n\n${url}` : "";
   return (
     <RadarShell active="/chat" viewport>
-      <ReviewChat key={JSON.stringify([personId, url])} initialDraft={initialDraft} person={person ?? undefined} />
+      <ReviewChat key={threadId} threadId={threadId} recent={recent} initialMessages={initialMessages} initialDraft={initialDraft} person={person ?? undefined} />
     </RadarShell>
   );
 }

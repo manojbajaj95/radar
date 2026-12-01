@@ -1,7 +1,7 @@
 import type { ResearchBrief as Brief } from "@boldcap/domain/research-brief";
 import { actionLabels, type Source } from "@/lib/review";
 
-export function ResearchBrief({ brief, sources }: { brief: Brief; sources: Source[] }) {
+export function ResearchBrief({ brief, sources = [] }: { brief: Brief; sources?: Source[] }) {
   const revisitTrigger = brief.recommendation.revisitTrigger?.replace(/^revisit when\b[\s:,]+/i, "");
   const byId = new Map(sources.map((source) => [source.id, source]));
   const sourcesFor = (ids: string[]) => ids.flatMap((id) => {
@@ -10,9 +10,10 @@ export function ResearchBrief({ brief, sources }: { brief: Brief; sources: Sourc
     return [<a key={id} href={source.url} target="_blank" rel="noreferrer"
       className="text-primary underline underline-offset-4">{source.label}</a>];
   });
-  const evidence = (ids: string[]) => ids.length > 0 && (
-    <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs">{sourcesFor(ids)}</span>
-  );
+  const evidence = (ids: string[]) => {
+    const links = sourcesFor(ids);
+    return links.length ? <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs">{links}</span> : null;
+  };
 
   return (
     <div className="space-y-5 break-words">

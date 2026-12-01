@@ -3,8 +3,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { actionLabels, type FounderProfile } from "@/lib/review";
 import type { LegacyProfile } from "@/lib/chat";
 
-function references(ids: string[], sourcePrefix: string) {
-  return [...new Set(ids)].map((id) => <a key={id} href={`#${sourcePrefix}-${id}`} className="ml-1 text-xs font-medium text-primary underline underline-offset-2">[{id}]</a>);
+function references(ids: string[], sourcePrefix?: string) {
+  return sourcePrefix ? [...new Set(ids)].map((id) => <a key={id} href={`#${sourcePrefix}-${id}`} className="ml-1 text-xs font-medium text-primary underline underline-offset-2">[{id}]</a>) : null;
 }
 
 function legacyProfile(result: LegacyProfile): FounderProfile {
@@ -24,7 +24,7 @@ function legacyProfile(result: LegacyProfile): FounderProfile {
 
 function Details({ rows, sourcePrefix }: {
   rows: [string, { value: string; sourceIds: string[] } | undefined][];
-  sourcePrefix: string;
+  sourcePrefix?: string;
 }) {
   return (
     <dl className="mt-1 space-y-1">
@@ -38,7 +38,7 @@ function Details({ rows, sourcePrefix }: {
   );
 }
 
-export function Assessment({ result, sourcePrefix }: { result: FounderProfile | LegacyProfile; sourcePrefix: string }) {
+export function Assessment({ result, sourcePrefix }: { result: FounderProfile | LegacyProfile; sourcePrefix?: string }) {
   const { personalDetails, companyDetails, aiAssessment, sources } = "personalDetails" in result ? result : legacyProfile(result);
   const { summary, highlights, careerPeaks, lows, recommendation } = aiAssessment;
   return (
@@ -103,7 +103,7 @@ export function Assessment({ result, sourcePrefix }: { result: FounderProfile | 
             {lows.map((low, index) => <li key={index}><strong>{low.kind === "risk" ? "Risk" : "Evidence gap"}</strong> · {low.detail}{references(low.sourceIds, sourcePrefix)}</li>)}
           </ul>
         </section>}
-        {sources.length > 0 && (
+        {sourcePrefix && sources.length > 0 && (
           <section className="border-t border-border pt-4">
             <h3 className="font-semibold">Sources</h3>
             <ul className="mt-2 space-y-2">

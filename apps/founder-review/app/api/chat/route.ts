@@ -1,5 +1,7 @@
-import { PersonResearchError } from "@boldcap/ingestion/person-research";
+import { createChatThread, readChatThread, updateChatThread } from "@boldcap/ingestion/chat-threads";
+import { PersonResearchError, readPersonReference } from "@boldcap/ingestion/person-research";
 import { createUIMessageStream, createUIMessageStreamResponse, validateUIMessages } from "ai";
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { chatResearchSchema, type FounderChatMessage } from "@/lib/chat";
@@ -14,9 +16,37 @@ export const runtime = "nodejs";
 export const maxDuration = 180;
 
 const chatInput = z.object({
-  messages: z.array(z.unknown()).min(1).max(100),
+  threadId: z.uuid(),
+  previousMessageId: z.string().min(1).max(140).optional(),
   personId: z.string().min(1).max(140).optional(),
+  message: z.object({
+    id: z.string().min(1).max(140),
+    role: z.literal("user"),
+    parts: z.array(z.discriminatedUnion("type", [
+      z.object({ type: z.literal("text"), text: z.string() }),
+      z.object({ type: z.literal("file"), mediaType: z.literal("application/pdf"), url: z.string(), filename: z.string().max(512).optional() }),
+    ])).min(1).max(3),
+  }),
 });
+
+function streamResponse(reply: () => Promise<FounderChatMessage>) {
+  return createUIMessageStreamResponse({
+    stream: createUIMessageStream<FounderChatMessage>({
+      async execute({ writer }) {
+        const message = await reply();
+        writer.write({ type: "start", messageId: message.id });
+        for (const part of message.parts) {
+          if (part.type === "data-research") writer.write(part);
+        }
+        writer.write({ type: "finish", finishReason: "stop" });
+      },
+      onError(error) {
+        if (error instanceof RequestError || error instanceof PersonResearchError) return error.message;
+        return "The chat could not complete this turn. Try again.";
+      },
+    }),
+  });
+}
 
 function messageText(message: FounderChatMessage) {
   const text = message.parts.flatMap((part) => part.type === "text" ? [part.text] : []).join("\n").trim();
@@ -40,14 +70,28 @@ async function deckText(messages: FounderChatMessage[]) {
 export async function POST(request: Request) {
   try {
     assertLocal(request);
-    const { messages: received, personId } = chatInput.parse(await readJson(request, 12_000_000));
-    const messages = await validateUIMessages<FounderChatMessage>({
-      messages: received, dataSchemas: { research: chatResearchSchema },
-    });
-    const latest = messages.at(-1);
-    if (latest?.role !== "user") throw new RequestError("Send a message to start or continue the review.");
-
+    const { threadId, message, personId: requestedPerson, previousMessageId } = chatInput.parse(await readJson(request, 12_000_000));
     const path = radarDatabasePath();
+    const thread = readChatThread(path, threadId);
+    const stored = thread ? await validateUIMessages<FounderChatMessage>({
+      messages: thread.messages, dataSchemas: { research: chatResearchSchema },
+    }) : [];
+    const last = stored.at(-1);
+    const retry = last?.role === "user" && last.id === message.id;
+    const answered = last?.role === "assistant" && stored.at(-2)?.id === message.id;
+    const predecessor = stored.at(answered ? -3 : retry ? -2 : -1);
+    const stale = new RequestError("This chat changed in another tab. Reopen the thread to continue.", 409);
+    if (predecessor?.id !== previousMessageId) throw stale;
+    if (answered) return streamResponse(async () => last);
+    if (!retry && stored.some(({ id }) => id === message.id)) throw stale;
+
+    const personId = thread ? thread.personId : requestedPerson;
+    const person = !thread && personId ? readPersonReference(path, personId) : null;
+    if (!thread && personId && !person) throw new RequestError("This Person is no longer in Radar.", 404);
+    const latest = retry ? last : message;
+    const messages = retry ? stored : [...stored, latest];
+    if (messages.length >= 100) throw new RequestError("This chat is full. Start a new chat.", 413);
+
     const briefs = messages.flatMap((message) => message.role === "assistant"
       ? message.parts.flatMap((part) => part.type === "data-research" && part.data.kind === "brief" ? [part.data.reviewId] : [])
       : []);
@@ -76,21 +120,20 @@ export async function POST(request: Request) {
       })).join("\n").slice(-12_000),
     } : undefined;
 
-    return createUIMessageStreamResponse({
-      stream: createUIMessageStream<FounderChatMessage>({
-        async execute({ writer }) {
-          const data = await runProfileResearch(path, {
-            ...intake, reviewId: researchReviewId(latest.id, intake), discussion,
-          }, request.signal);
-          writer.write({ type: "start" });
-          writer.write({ type: "data-research", data });
-          writer.write({ type: "finish", finishReason: "stop" });
-        },
-        onError(error) {
-          if (error instanceof RequestError || error instanceof PersonResearchError) return error.message;
-          return "The chat could not complete this turn. Try again.";
-        },
-      }),
+    const title = person?.name || latestText.replace(/\s+/g, " ").slice(0, 72) || "Pitch deck";
+    const storedTurn = thread
+      ? updateChatThread(path, threadId, thread.revision, messages)
+      : createChatThread(path, { id: threadId, personId, title, messages });
+    if (!storedTurn) throw stale;
+    const revision = (thread?.revision ?? 0) + 1;
+
+    return streamResponse(async () => {
+      const data = await runProfileResearch(path, {
+        ...intake, reviewId: researchReviewId(`${threadId}:${latest.id}`, intake), discussion,
+      }, request.signal);
+      const response: FounderChatMessage = { id: randomUUID(), role: "assistant", parts: [{ type: "data-research", data }] };
+      if (!updateChatThread(path, threadId, revision, [...messages, response])) throw stale;
+      return response;
     });
   } catch (error) {
     return failure(error, "The chat could not start. Check the local configuration and retry.");

@@ -7,10 +7,11 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export const Dialog = DialogPrimitive.Root;
+export const DialogTrigger = DialogPrimitive.Trigger;
 export const DialogTitle = DialogPrimitive.Title;
 export const DialogDescription = DialogPrimitive.Description;
 
-export function DialogContent({ children, className, ...props }: DialogPrimitive.Popup.Props) {
+export function DialogContent({ children, className, closeLabel = "Close profile", ...props }: DialogPrimitive.Popup.Props & { closeLabel?: string }) {
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Backdrop className="fixed inset-0 z-40 bg-black/65 opacity-100 transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
@@ -19,7 +20,7 @@ export function DialogContent({ children, className, ...props }: DialogPrimitive
         {...props}
       >
         {children}
-        <DialogPrimitive.Close render={<Button variant="ghost" size="icon-lg" className="absolute top-3 right-3 size-11" aria-label="Close profile" />}>
+        <DialogPrimitive.Close render={<Button variant="ghost" size="icon-lg" className="absolute top-3 right-3 size-11" aria-label={closeLabel} />}>
           <X aria-hidden="true" />
         </DialogPrimitive.Close>
       </DialogPrimitive.Popup>

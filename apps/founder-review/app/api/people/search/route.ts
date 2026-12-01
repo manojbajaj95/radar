@@ -1,0 +1,19 @@
+import { searchRadarPeople } from "@boldcap/ingestion/people";
+import { z } from "zod";
+
+import { radarDatabasePath } from "@/lib/server/radar-database";
+import { assertLocal, failure } from "@/lib/server/request";
+
+export const runtime = "nodejs";
+
+export function GET(request: Request) {
+  try {
+    assertLocal(request, true);
+    const query = z.string().trim().min(1).max(400).parse(new URL(request.url).searchParams.get("q"));
+    return Response.json({ people: searchRadarPeople(radarDatabasePath(), query, 20) }, {
+      headers: { "Cache-Control": "no-store" },
+    });
+  } catch (error) {
+    return failure(error, "People search is unavailable.");
+  }
+}

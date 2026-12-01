@@ -1,7 +1,8 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
-import { ArrowUp, Paperclip, Square, X } from "lucide-react";
+import { DefaultChatTransport } from "ai";
+import { ArrowUp, History, Paperclip, Plus, Square, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
@@ -23,12 +24,22 @@ function readAttachment(file: File): Promise<string> {
   });
 }
 
-export function ReviewChat({ initialDraft = "", person }: {
+export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "", person }: {
+  threadId: string;
+  recent: { id: string; title: string }[];
+  initialMessages: FounderChatMessage[];
   initialDraft?: string;
   person?: { id: string; name: string };
 }) {
   const router = useRouter();
-  const { messages, sendMessage, regenerate, status, error, stop, setMessages, clearError } = useChat<FounderChatMessage>();
+  const [transport] = useState(() => new DefaultChatTransport<FounderChatMessage>({
+    prepareSendMessagesRequest: ({ id, messages, body }) => ({
+      body: { threadId: id, personId: body?.personId, message: messages.at(-1), previousMessageId: messages.at(-2)?.id },
+    }),
+  }));
+  const { messages, sendMessage, regenerate, status, error, stop, clearError } = useChat<FounderChatMessage>({
+    id: threadId, messages: initialMessages, transport,
+  });
   const [text, setText] = useState(initialDraft);
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState("");
@@ -46,13 +57,9 @@ export function ReviewChat({ initialDraft = "", person }: {
     if (picker.current) picker.current.value = "";
   }
 
-  function newChat() {
-    setMessages([]);
-    clearError();
-    setFileError("");
-    setText("");
-    clearAttachment();
-    if (person || initialDraft) router.replace("/chat");
+  function refreshHistory() {
+    const url = new URL(window.location.href);
+    if (url.pathname === "/chat" && url.searchParams.get("thread") === threadId) router.refresh();
   }
 
   async function submit(event: FormEvent) {
@@ -60,6 +67,9 @@ export function ReviewChat({ initialDraft = "", person }: {
     if (busy || readingFile || (!text.trim() && !file && !initialPerson)) return;
     setFileError("");
     clearError();
+    const url = new URL(window.location.href);
+    url.searchParams.set("thread", threadId);
+    window.history.replaceState(null, "", url);
     try {
       setReadingFile(Boolean(file));
       const files = file ? [{
@@ -73,14 +83,27 @@ export function ReviewChat({ initialDraft = "", person }: {
       setFileError(error instanceof Error ? error.message : "Could not send the message.");
     } finally {
       setReadingFile(false);
+      refreshHistory();
     }
   }
 
   return (
     <div className="mx-auto flex h-full min-h-0 w-full max-w-5xl flex-col px-4 sm:px-8 lg:px-12">
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border py-4">
-        <h1 className="font-heading text-3xl tracking-tight sm:text-4xl">Founder review</h1>
-        {messages.length > 0 && <Button disabled={busy || readingFile} variant="outline" onClick={newChat}>New chat</Button>}
+      <div className="flex shrink-0 items-center justify-end gap-3 border-b border-border py-3">
+        <details className="relative">
+          <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-lg px-2.5 text-sm font-medium hover:bg-muted focus-visible:outline-2">
+            <History aria-hidden="true" className="size-4" /> Chat history
+          </summary>
+          <nav aria-label="Chat history" className="absolute right-0 z-10 mt-2 max-h-72 w-56 overflow-auto rounded-xl border border-border bg-popover p-1.5 shadow-lg sm:w-72">
+            {recent.length ? recent.map(({ id, title }) => (
+              <Link key={id} href={`/chat?thread=${id}`} prefetch={false} aria-current={threadId === id ? "page" : undefined}
+                onClick={(event) => { const menu = event.currentTarget.closest("details"); if (menu) menu.open = false; }}
+                className="block break-words rounded-md px-2.5 py-2 text-sm hover:bg-muted aria-[current]:bg-muted"
+              >{title}</Link>
+            )) : <p className="px-2.5 py-2 text-sm text-muted-foreground">No saved chats yet.</p>}
+          </nav>
+        </details>
+        <Button variant="outline" onClick={() => router.push(`/chat?thread=${crypto.randomUUID()}`)}><Plus /> New chat</Button>
       </div>
       <Conversation className="min-h-0">
         <ConversationContent className="gap-5 px-0">
@@ -119,13 +142,13 @@ export function ReviewChat({ initialDraft = "", person }: {
       {!busy && lastMessage?.role === "user" && (
         <Button variant="outline" className="mt-2 self-start" onClick={() => {
           clearError();
-          void regenerate({ messageId: lastMessage.id, body: { personId: person?.id } });
+          void regenerate({ messageId: lastMessage.id, body: { personId: person?.id } }).finally(refreshHistory);
         }}>Retry last message</Button>
       )}
       <form onSubmit={submit} className="my-3 shrink-0 rounded-2xl border border-border bg-card p-3 sm:my-5">
         <Textarea
           aria-label="Message"
-          placeholder={hasReview ? "Ask about the review…" : "Message Founder Review…"}
+          placeholder={hasReview ? "Ask about the review…" : "Write a message…"}
           rows={2}
           value={text}
           maxLength={MAX_INTRO_LENGTH}

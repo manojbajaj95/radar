@@ -4,6 +4,7 @@ import { researchBriefSchema, reviewSourceSchema, type ResearchBrief, type Revie
 import type { ExaPersonResearch } from "@boldcap/research/exa";
 import { z } from "zod";
 import { readRadarDatabase } from "./database.ts";
+import { identifierOwnerQuery, publicPersonIdentifier } from "./person-identifiers.ts";
 import { readPersonEnrichment } from "./person-research.ts";
 
 type PersonListItem = {
@@ -29,6 +30,23 @@ export type PersonProfile = PersonRecord & {
     reviewId: string; savedAt: string; reviewedAt: string; approvedBy: string; sources: ReviewSource[];
   };
 };
+
+export function searchRadarPeople(path: string, query: string, limit: number) {
+  const identifier = publicPersonIdentifier(query);
+  return readRadarDatabase(path, (db) => {
+    const rows = identifier
+      ? db.prepare(identifierOwnerQuery).all(identifier.kind, identifier.value)
+      : db.prepare(`
+        SELECT id, name, status FROM people
+        WHERE instr(lower(name), lower(?)) > 0
+        ORDER BY name = ? COLLATE NOCASE DESC, instr(lower(name), lower(?)), name COLLATE NOCASE, id
+        LIMIT ?
+      `).all(query, query, query, limit);
+    return rows.map((row) => ({
+      id: String(row.id), name: String(row.name), status: personStatusSchema.parse(row.status),
+    }));
+  }) ?? [];
+}
 
 function latestResearchBrief(reviews: PersonProfile["reviews"]): PersonProfile["researchBrief"] {
   for (const review of reviews) {

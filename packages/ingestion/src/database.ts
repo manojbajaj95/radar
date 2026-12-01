@@ -9,6 +9,7 @@ const migrations = [
   new URL("./migrations/004-scout-runs.sql", import.meta.url),
   new URL("./migrations/005-follow-up.sql", import.meta.url),
   new URL("./migrations/006-person-enrichment.sql", import.meta.url),
+  new URL("./migrations/007-chat-threads.sql", import.meta.url),
 ];
 
 function schemaVersion(db: DatabaseSync) {

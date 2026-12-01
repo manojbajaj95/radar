@@ -2,6 +2,7 @@ import { MessageSquare, Radar, Settings, UsersRound } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { RadarSearch } from "@/components/radar-search";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -27,6 +28,7 @@ export function RadarShell({ active, children, viewport = false }: {
           <span className="text-sidebar-primary">Boldcap</span> Radar
         </Link>
         <nav aria-label="Main navigation" className="flex w-full flex-wrap gap-1 md:w-auto md:flex-1 md:flex-col md:flex-nowrap">
+          <RadarSearch />
           {sections.map(({ href, label, icon: Icon }) => (
             <Link
               key={href}
