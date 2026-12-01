@@ -132,8 +132,9 @@ function PersonEvidences({ profile, reviews }: {
   );
 }
 
-export function PersonProfileDetails({ profile }: { profile: PersonProfile }) {
+export function PersonProfileDetails({ profile, inChat = false }: { profile: PersonProfile; inChat?: boolean }) {
   const currentBrief = profile.researchBrief;
+  const briefLabel = inChat ? "Research brief" : "Latest research brief";
   const links = publicLinks(profile);
   const reviews = profile.reviews.flatMap((review) => {
     if (review.id === currentBrief?.reviewId) return [];
@@ -148,9 +149,11 @@ export function PersonProfileDetails({ profile }: { profile: PersonProfile }) {
           <span>Added <ProfileDate value={profile.createdAt} /></span>
           {profile.updatedAt !== profile.createdAt && <span>Updated <ProfileDate value={profile.updatedAt} /></span>}
         </div>
-        <Link href={`/chat?person=${encodeURIComponent(profile.id)}`} className={buttonVariants({ size: "lg", className: "min-h-11" })}>
-          Research this person
-        </Link>
+        {!inChat && (
+          <Link href={`/chat?person=${encodeURIComponent(profile.id)}`} className={buttonVariants({ size: "lg", className: "min-h-11" })}>
+            Research this person
+          </Link>
+        )}
       </div>
       {profile.aliases.length > 0 && (
         <p className="mt-3 text-sm break-words text-muted-foreground">Aliases · {profile.aliases.join(", ")}</p>
@@ -223,7 +226,7 @@ export function PersonProfileDetails({ profile }: { profile: PersonProfile }) {
 
       <div className="mt-6 space-y-6 border-t border-border pt-5 empty:hidden">
         {currentBrief && (
-          <section id={`review-${currentBrief.reviewId}`} aria-label="Latest research brief">
+          <section id={`review-${currentBrief.reviewId}`} aria-label={briefLabel}>
             <p className="mb-2 text-xs text-muted-foreground">
               Research brief · Reviewed <ProfileDate value={currentBrief.reviewedAt} /> · Saved <ProfileDate value={currentBrief.savedAt} /> · {currentBrief.approvedBy}
             </p>
@@ -258,7 +261,7 @@ export function PersonProfileDetails({ profile }: { profile: PersonProfile }) {
           </section>
         )}
         <PersonEvidences profile={profile} reviews={[
-          ...(currentBrief ? [{ sources: currentBrief.sources, label: "Latest research brief" }] : []),
+          ...(currentBrief ? [{ sources: currentBrief.sources, label: briefLabel }] : []),
           ...reviews.map(({ profile, approvedAt }) => ({
             sources: profile.sources, label: `Review · ${dateFormat.format(new Date(approvedAt))}`,
           })),

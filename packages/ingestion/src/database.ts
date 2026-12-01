@@ -1,16 +1,7 @@
 import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-
-const migrations = [
-  new URL("./migrations/001-scout.sql", import.meta.url),
-  new URL("./migrations/002-founder-reviews.sql", import.meta.url),
-  new URL("./migrations/003-scout-enrichment.sql", import.meta.url),
-  new URL("./migrations/004-scout-runs.sql", import.meta.url),
-  new URL("./migrations/005-follow-up.sql", import.meta.url),
-  new URL("./migrations/006-person-enrichment.sql", import.meta.url),
-  new URL("./migrations/007-chat-threads.sql", import.meta.url),
-];
+import { radarMigrationFiles as migrations } from "./migration-files.ts";
 
 function schemaVersion(db: DatabaseSync) {
   return Number(db.prepare("PRAGMA user_version").get()?.user_version);
@@ -27,7 +18,7 @@ export function assertRadarSchema(db: DatabaseSync) {
 export function migrateRadarDatabase(db: DatabaseSync) {
   const version = schemaVersion(db);
   if (version !== 0) assertRadarSchema(db);
-  for (const [index, migration] of migrations.entries()) {
+  for (const [index, [, migration]] of migrations.entries()) {
     if (index < version) continue;
     db.exec(readFileSync(migration, "utf8"));
     db.exec(`PRAGMA user_version = ${index + 1}`);

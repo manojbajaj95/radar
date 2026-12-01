@@ -4,7 +4,7 @@ import { researchBriefSchema, reviewSourceSchema, type ResearchBrief, type Revie
 import type { ExaPersonResearch } from "@boldcap/research/exa";
 import { z } from "zod";
 import { readRadarDatabase } from "./database.ts";
-import { identifierOwnerQuery, publicPersonIdentifier } from "./person-identifiers.ts";
+import { peopleSearchStatement, readPeopleSearchResult } from "./people-search.ts";
 import { readPersonEnrichment } from "./person-research.ts";
 
 type PersonListItem = {
@@ -32,20 +32,8 @@ export type PersonProfile = PersonRecord & {
 };
 
 export function searchRadarPeople(path: string, query: string, limit: number) {
-  const identifier = publicPersonIdentifier(query);
-  return readRadarDatabase(path, (db) => {
-    const rows = identifier
-      ? db.prepare(identifierOwnerQuery).all(identifier.kind, identifier.value)
-      : db.prepare(`
-        SELECT id, name, status FROM people
-        WHERE instr(lower(name), lower(?)) > 0
-        ORDER BY name = ? COLLATE NOCASE DESC, instr(lower(name), lower(?)), name COLLATE NOCASE, id
-        LIMIT ?
-      `).all(query, query, query, limit);
-    return rows.map((row) => ({
-      id: String(row.id), name: String(row.name), status: personStatusSchema.parse(row.status),
-    }));
-  }) ?? [];
+  const { sql, params } = peopleSearchStatement(query, limit);
+  return readRadarDatabase(path, (db) => db.prepare(sql).all(...params).map(readPeopleSearchResult)) ?? [];
 }
 
 function latestResearchBrief(reviews: PersonProfile["reviews"]): PersonProfile["researchBrief"] {
@@ -64,7 +52,7 @@ function latestResearchBrief(reviews: PersonProfile["reviews"]): PersonProfile["
   }
 }
 
-function readProfile(db: DatabaseSync, id: string, version: number): PersonProfile | null {
+function readProfile(db: DatabaseSync, id: string, version: number, reviewId?: string): PersonProfile | null {
   const row = db.prepare("SELECT * FROM people WHERE id = ?").get(id);
   if (!row) return null;
 
@@ -100,8 +88,9 @@ function readProfile(db: DatabaseSync, id: string, version: number): PersonProfi
 
   const reviews = version >= 2 ? db.prepare(`
     SELECT id, reviewed_at, approved_at, approved_by, profile_json FROM founder_reviews
-    WHERE person_id = ? ORDER BY approved_at DESC, id
-  `).all(id).map((review) => ({
+    WHERE person_id = ? ${reviewId ? "AND id = ?" : ""}
+    ORDER BY approved_at DESC, id
+  `).all(...(reviewId ? [id, reviewId] : [id])).map((review) => ({
     id: String(review.id),
     reviewedAt: String(review.reviewed_at),
     approvedAt: String(review.approved_at),
@@ -114,6 +103,10 @@ function readProfile(db: DatabaseSync, id: string, version: number): PersonProfi
     identifiers, signals, reviews, researchBrief: latestResearchBrief(reviews),
     enrichmentFindings: readPersonEnrichment(db, version, id)?.findings ?? [],
   };
+}
+
+export function readPersonProfileForReview(path: string, personId: string, reviewId: string) {
+  return readRadarDatabase(path, (db, version) => readProfile(db, personId, version, reviewId));
 }
 
 export function readPeoplePage(path: string, requestedPage: number, pageSize: number, personId?: string): {

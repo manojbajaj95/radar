@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   transpilePackages: ["@boldcap/domain", "@boldcap/ingestion", "@boldcap/research", "@boldcap/scout"],
-  serverExternalPackages: ["pdf-parse"],
+  serverExternalPackages: ["miniflare", "pdf-parse"],
   turbopack: {
     rules: {
       "*.css": {

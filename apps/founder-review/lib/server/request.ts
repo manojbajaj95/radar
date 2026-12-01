@@ -21,9 +21,8 @@ export function assertLocal(request: { headers: Pick<Headers, "get"> }, allowRea
   const site = request.headers.get("sec-fetch-site");
   const sameOrigin = origin === url.origin;
   const directRead = allowRead && !origin && (!site || site === "same-origin" || site === "none");
-  if (url.hostname !== "127.0.0.1" || request.headers.get("host") !== url.host ||
-    (!sameOrigin && !directRead)) {
-    throw new RequestError("Open Founder Review directly on its local address.", 403);
+  if (request.headers.get("host") !== url.host || (!sameOrigin && !directRead)) {
+    throw new RequestError("Open Radar at its configured address.", 403);
   }
 }
 

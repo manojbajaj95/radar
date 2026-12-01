@@ -53,6 +53,8 @@ yarn check
 
 For fnm, use `fnm use` in place of `nvm use`. The root lockfile covers the active packages. Local workspace dependencies use `workspace:*`. `yarn check` runs type checking and lint.
 
+To preview D1-backed People search locally, run `yarn workspace founder-review build` followed by `yarn workspace founder-review preview:d1`. Open `http://127.0.0.1:3102`. On the first search, Miniflare applies the shared schema to an empty local D1 database under `.local/radar-d1-preview`. Other routes use a separate SQLite file in the preview directory.
+
 ## Person enrichment
 
 Run the end-to-end follow-up workflow for a saved signal:

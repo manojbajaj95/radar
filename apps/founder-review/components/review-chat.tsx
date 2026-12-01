@@ -5,7 +5,7 @@ import { DefaultChatTransport } from "ai";
 import { ArrowUp, History, Paperclip, Plus, Square, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";
@@ -24,12 +24,13 @@ function readAttachment(file: File): Promise<string> {
   });
 }
 
-export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "", person }: {
+export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "", person, reviewProfiles }: {
   threadId: string;
   recent: { id: string; title: string }[];
   initialMessages: FounderChatMessage[];
   initialDraft?: string;
   person?: { id: string; name: string };
+  reviewProfiles: Record<string, ReactNode>;
 }) {
   const router = useRouter();
   const [transport] = useState(() => new DefaultChatTransport<FounderChatMessage>({
@@ -123,11 +124,15 @@ export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "
                   if (result.kind === "clarification") return <p key={key}>{result.question}</p>;
                   if (result.kind === "answer") return <MessageResponse key={key}>{result.reply}</MessageResponse>;
                   return result.profile.researchBrief && (
-                    <section key={key} className="space-y-4">
+                    <section key={key} className="rounded-xl border border-border bg-background p-4 sm:p-6">
                       <Link href={result.personUrl} className="text-sm text-primary underline underline-offset-4">
                         {result.person.name} · Open saved review
                       </Link>
-                      <ResearchBrief brief={result.profile.researchBrief} sources={result.profile.sources} />
+                      {reviewProfiles[result.reviewId] ?? (
+                        <div className="mt-3">
+                          <ResearchBrief brief={result.profile.researchBrief} sources={result.profile.sources} />
+                        </div>
+                      )}
                     </section>
                   );
                 })}

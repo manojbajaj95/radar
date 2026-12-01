@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { loadEnvFile } from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -18,17 +18,30 @@ if (mode === "scout-import") {
   const { runScoutImport } = await import("./scout-import.ts");
   await runScoutImport(process.argv.slice(3));
 } else {
-  if (mode !== "dev" && mode !== "start") throw new Error("Choose dev, start, or scout-import.");
-  const port = Number(process.env.FOUNDER_REVIEW_PORT ?? 3001);
+  const previewDirectory = mode === "preview:d1"
+    ? resolve(repoRoot, process.env.RADAR_D1_PREVIEW_DIR || ".local/radar-d1-preview")
+    : undefined;
+  const nextMode = previewDirectory ? "start" : mode;
+  if (nextMode !== "dev" && nextMode !== "start") throw new Error("Choose dev, start, preview:d1, or scout-import.");
+  const port = Number(process.env.FOUNDER_REVIEW_PORT ?? (previewDirectory ? 3102 : 3001));
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("Set a valid FOUNDER_REVIEW_PORT.");
+  const localOrigin = `http://127.0.0.1:${port}`;
+  const publicUrl = new URL(process.env.FOUNDER_REVIEW_URL?.trim() || localOrigin);
+  if ((publicUrl.origin !== localOrigin && publicUrl.protocol !== "https:") ||
+      publicUrl.username || publicUrl.password || publicUrl.pathname !== "/" || publicUrl.search || publicUrl.hash) {
+    throw new Error("FOUNDER_REVIEW_URL must be an HTTPS origin or the local listening origin.");
+  }
 
-  const child = spawn(process.execPath, [require.resolve("next/dist/bin/next"), mode, "--hostname", "127.0.0.1", "--port", String(port)], {
+  const child = spawn(process.execPath, [require.resolve("next/dist/bin/next"), nextMode, "--hostname", "127.0.0.1", "--port", String(port)], {
     stdio: "inherit",
     env: {
       ...process.env,
-      FOUNDER_REVIEW_URL: `http://127.0.0.1:${port}`,
+      FOUNDER_REVIEW_URL: publicUrl.origin,
       REVIEW_SIGNING_SECRET: process.env.REVIEW_SIGNING_SECRET || randomBytes(32).toString("base64url"),
-      RADAR_DB_PATH: resolve(repoRoot, process.env.RADAR_DB_PATH || ".local/radar.sqlite"),
+      RADAR_D1_PREVIEW_DIR: previewDirectory,
+      RADAR_DB_PATH: previewDirectory
+        ? join(previewDirectory, "sqlite-fallback.sqlite")
+        : resolve(repoRoot, process.env.RADAR_DB_PATH || ".local/radar.sqlite"),
     },
   });
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));

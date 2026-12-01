@@ -6,7 +6,9 @@
   "type": "module",
   "exports": {
     "./chat-threads": "./src/chat-threads.ts",
+    "./migration-files": "./src/migration-files.ts",
     "./people": "./src/people.ts",
+    "./people-search": "./src/people-search.ts",
     "./person-research": "./src/person-research.ts",
     "./founder-reviews": "./src/founder-reviews.ts",
     "./signals": "./src/signals.ts",

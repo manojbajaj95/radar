@@ -1,10 +1,13 @@
 import { readChatThreads } from "@boldcap/ingestion/chat-threads";
+import { readPersonProfileForReview } from "@boldcap/ingestion/people";
 import { readPersonReference } from "@boldcap/ingestion/person-research";
 import { validateUIMessages } from "ai";
 import type { Metadata } from "next";
 import { randomUUID } from "node:crypto";
+import type { ReactNode } from "react";
 import { z } from "zod";
 
+import { PersonProfileDetails } from "@/components/person-profile-details";
 import { RadarShell } from "@/components/radar-shell";
 import { ReviewChat } from "@/components/review-chat";
 import { chatResearchSchema, type FounderChatMessage } from "@/lib/chat";
@@ -24,10 +27,18 @@ export default async function Chat({ searchParams }: PageProps<"/chat">) {
   const initialMessages = thread ? await validateUIMessages<FounderChatMessage>({
     messages: thread.messages, dataSchemas: { research: chatResearchSchema },
   }) : [];
+  const reviewProfiles: Record<string, ReactNode> = {};
+  for (const part of initialMessages.filter(({ role }) => role === "assistant").flatMap(({ parts }) => parts)) {
+    if (part.type !== "data-research" || part.data.kind !== "brief" || part.data.reviewId in reviewProfiles) continue;
+    const { person, reviewId } = part.data;
+    const profile = readPersonProfileForReview(path, person.id, reviewId);
+    reviewProfiles[reviewId] = profile?.researchBrief ? <PersonProfileDetails profile={profile} inChat /> : null;
+  }
   const initialDraft = url ? `Research the founder or builder behind this signal. Verify their identity and role using public sources.\n\n${url}` : "";
   return (
     <RadarShell active="/chat" viewport>
-      <ReviewChat key={threadId} threadId={threadId} recent={recent} initialMessages={initialMessages} initialDraft={initialDraft} person={person ?? undefined} />
+      <ReviewChat key={threadId} threadId={threadId} recent={recent} initialMessages={initialMessages}
+        initialDraft={initialDraft} person={person ?? undefined} reviewProfiles={reviewProfiles} />
     </RadarShell>
   );
 }
