@@ -7,6 +7,8 @@ import { PersonDialog } from "@/components/person-dialog";
 import { PersonProfileDetails, PersonStatusBadge } from "@/components/person-profile-details";
 import { RadarShell } from "@/components/radar-shell";
 import { buttonVariants } from "@/components/ui/button";
+import { readD1PeoplePage } from "@/lib/server/d1-browse";
+import { radarD1 } from "@/lib/server/radar-d1";
 import { assertLocalRadarPage, radarDatabasePath } from "@/lib/server/radar-database";
 import { cn } from "@/lib/utils";
 
@@ -29,9 +31,11 @@ export default async function People({ searchParams }: PageProps<"/people">) {
   const filters = await searchParams;
   const requestedPage = typeof filters.page === "string" && /^[1-9]\d*$/.test(filters.page) ? Number(filters.page) : 1;
   const personId = typeof filters.person === "string" ? filters.person : undefined;
-  const { databaseAvailable, items, page, pageCount, profile, total } = readPeoplePage(
-    radarDatabasePath(), Number.isSafeInteger(requestedPage) ? requestedPage : 1, pageSize, personId,
-  );
+  const db = await radarD1();
+  const pageNumber = Number.isSafeInteger(requestedPage) ? requestedPage : 1;
+  const { databaseAvailable, items, page, pageCount, profile, total } = db
+    ? await readD1PeoplePage(db, pageNumber, pageSize, personId)
+    : readPeoplePage(radarDatabasePath(), pageNumber, pageSize, personId);
   const first = (page - 1) * pageSize + 1;
   const count = new Intl.NumberFormat("en");
 

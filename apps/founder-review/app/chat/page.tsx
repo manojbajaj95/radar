@@ -10,7 +10,7 @@ import { z } from "zod";
 import { PersonProfileDetails } from "@/components/person-profile-details";
 import { RadarShell } from "@/components/radar-shell";
 import { ReviewChat } from "@/components/review-chat";
-import { chatResearchSchema, type FounderChatMessage } from "@/lib/chat";
+import { chatDataSchemas, type FounderChatMessage } from "@/lib/chat";
 import { assertLocalRadarPage, radarDatabasePath } from "@/lib/server/radar-database";
 
 export const metadata: Metadata = { title: "Chat · Boldcap Radar" };
@@ -25,7 +25,7 @@ export default async function Chat({ searchParams }: PageProps<"/chat">) {
   const personId = thread ? thread.personId : z.string().min(1).max(140).safeParse(requestedPerson).data;
   const person = personId ? readPersonReference(path, personId) : null;
   const initialMessages = thread ? await validateUIMessages<FounderChatMessage>({
-    messages: thread.messages, dataSchemas: { research: chatResearchSchema },
+    messages: thread.messages, dataSchemas: chatDataSchemas,
   }) : [];
   const reviewProfiles: Record<string, ReactNode> = {};
   for (const part of initialMessages.filter(({ role }) => role === "assistant").flatMap(({ parts }) => parts)) {

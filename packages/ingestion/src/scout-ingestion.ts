@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { personRecordSchema, personSchema } from "@boldcap/domain/person";
@@ -7,18 +7,12 @@ import type { SignalWithPeople } from "@boldcap/domain/signal";
 import { assertRadarSchema, writeRadarDatabase } from "./database.ts";
 import { identifierOwnerQuery, identifierOwners, profileIdentifiers } from "./person-identifiers.ts";
 
+import { observationColumns, observationUpsert, scoutObservations, scoutSignalValues, signalColumns, signalUpsert } from "./scout-records.ts";
+
 function prepareIngestion(db: DatabaseSync) {
   return {
     saveSignal: db.prepare(`
-      INSERT INTO signals (url, source, title, occurred_at, first_seen_at, last_seen_at, extra_json)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT (url) DO UPDATE SET
-        source = CASE WHEN excluded.last_seen_at >= last_seen_at THEN excluded.source ELSE source END,
-        title = CASE WHEN excluded.last_seen_at >= last_seen_at THEN excluded.title ELSE title END,
-        occurred_at = CASE WHEN excluded.last_seen_at >= last_seen_at THEN excluded.occurred_at ELSE occurred_at END,
-        first_seen_at = min(first_seen_at, excluded.first_seen_at),
-        last_seen_at = max(last_seen_at, excluded.last_seen_at),
-        extra_json = CASE WHEN excluded.last_seen_at >= last_seen_at THEN excluded.extra_json ELSE extra_json END
+      INSERT INTO signals (${signalColumns}) VALUES (?, ?, ?, ?, ?, ?, ?) ${signalUpsert}
     `),
     findObservation: db.prepare("SELECT person_id FROM signal_people WHERE signal_url = ? AND observation_key = ?"),
     findIdentifier: db.prepare(identifierOwnerQuery),
@@ -31,14 +25,7 @@ function prepareIngestion(db: DatabaseSync) {
       ON CONFLICT (kind, value) DO NOTHING
     `),
     saveObservation: db.prepare(`
-      INSERT INTO signal_people (
-        signal_url, observation_key, observed_profile_json, person_id, resolution_status, first_seen_at, last_seen_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT (signal_url, observation_key) DO UPDATE SET
-        person_id = excluded.person_id,
-        resolution_status = excluded.resolution_status,
-        first_seen_at = min(first_seen_at, excluded.first_seen_at),
-        last_seen_at = max(last_seen_at, excluded.last_seen_at)
+      INSERT INTO signal_people (${observationColumns}) VALUES (?, ?, ?, ?, ?, ?, ?) ${observationUpsert}
     `),
   };
 }
@@ -52,15 +39,9 @@ export function saveScoutResults(db: DatabaseSync, results: SignalWithPeople[]) 
   const report = { signals: results.length, observations: 0, peopleCreated: 0, linked: 0, unresolved: 0, conflicts: 0 };
   for (const { signal, people } of results) {
     const seenAt = new Date(signal.observedAt).toISOString();
-    statements.saveSignal.run(signal.url, signal.source, signal.title, signal.occurredAt ?? null, seenAt, seenAt, JSON.stringify(signal.extra));
+    statements.saveSignal.run(...scoutSignalValues(signal));
 
-    const profileCounts = new Map<string, number>();
-    for (const person of people) {
-      const profileJson = JSON.stringify(person);
-      const occurrence = (profileCounts.get(profileJson) ?? 0) + 1;
-      profileCounts.set(profileJson, occurrence);
-      const observationKey = createHash("sha256").update(JSON.stringify([profileJson, occurrence])).digest("hex");
-
+    for (const { person, profileJson, key: observationKey } of scoutObservations(people)) {
       const existingPersonId = statements.findObservation.get(signal.url, observationKey)?.person_id;
       let personId = typeof existingPersonId === "string" ? existingPersonId : null;
       let resolutionStatus = "linked";

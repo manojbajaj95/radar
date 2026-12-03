@@ -29,7 +29,7 @@ export function RadarShell({ active, children, viewport = false }: {
         </Link>
         <nav aria-label="Main navigation" className="flex w-full flex-wrap gap-1 md:w-auto md:flex-1 md:flex-col md:flex-nowrap">
           <RadarSearch />
-          {sections.map(({ href, label, icon: Icon }) => (
+          {sections.filter(({ href }) => href !== "/chat" || process.env.RADAR_HOSTED_READ_ONLY !== "true").map(({ href, label, icon: Icon }) => (
             <Link
               key={href}
               href={href}

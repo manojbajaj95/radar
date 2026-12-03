@@ -16,6 +16,7 @@ export function env(name: string) {
 }
 
 export function assertLocal(request: { headers: Pick<Headers, "get"> }, allowRead = false) {
+  if (allowRead && process.env.RADAR_HOSTED_READ_ONLY === "true") return;
   const url = new URL(env("FOUNDER_REVIEW_URL"));
   const origin = request.headers.get("origin");
   const site = request.headers.get("sec-fetch-site");

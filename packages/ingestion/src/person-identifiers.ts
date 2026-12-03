@@ -26,7 +26,7 @@ function profileIdentifier(link: PersonLink, signalUrl: string): Identifier | un
     const value = path.slice(1).toLowerCase();
     if (!githubReservedPaths.has(value)) return { kind: "github", value, evidenceUrl };
   }
-  if (link.kind === "linkedin" && host === "linkedin.com") {
+  if (link.kind === "linkedin" && /^(?:[a-z]{2}\.)?linkedin\.com$/.test(host)) {
     const value = path.match(/^\/in\/([a-z\d_-]+)$/i)?.[1]?.toLowerCase();
     if (value) return { kind: "linkedin", value, evidenceUrl };
   }

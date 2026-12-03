@@ -2,17 +2,17 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
-import { ArrowUp, History, Paperclip, Plus, Square, X } from "lucide-react";
+import { ArrowUp, ChevronRight, History, LoaderCircle, Paperclip, Plus, Square, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";
 import { ResearchBrief } from "@/components/research-brief";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import type { FounderChatMessage } from "@/lib/chat";
+import type { FounderChatMessage, ResearchActivity } from "@/lib/chat";
 import { MAX_INTRO_LENGTH, MAX_PDF_BYTES } from "@/lib/review";
 
 function readAttachment(file: File): Promise<string> {
@@ -22,6 +22,37 @@ function readAttachment(file: File): Promise<string> {
     reader.onerror = () => reject(new Error("Could not read the PDF."));
     reader.readAsDataURL(file);
   });
+}
+
+const activityLabels: Record<ResearchActivity["tool"], string> = {
+  crm_search_person: "Radar People lookup",
+  web_search: "Web search",
+  exa_enrich_person: "Exa enrichment",
+  crm_save_person: "Save Person",
+  crm_save_founder_review: "Save founder brief",
+};
+
+function ResearchActivityDetails({ steps, busy }: { steps: ResearchActivity[]; busy: boolean }) {
+  return (
+    <details className="group -mt-2 w-fit max-w-full text-sm text-muted-foreground">
+      <summary className="flex min-h-8 cursor-pointer list-none items-center gap-2 rounded-md px-1 hover:text-foreground focus-visible:outline-2 [&::-webkit-details-marker]:hidden">
+        <ChevronRight aria-hidden="true" className="size-4 group-open:rotate-90" />
+        Research activity
+        {busy && <span role="status" className="inline-flex items-center gap-1.5">
+          <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin motion-reduce:animate-none" /> Working…
+        </span>}
+      </summary>
+      <ul className="ml-2.5 space-y-1.5 border-l border-border py-1 pl-3">
+        {steps.map(({ id, tool, status, detail }) => (
+          <li key={id}>
+            <span className="font-medium text-foreground">{activityLabels[tool]}</span>
+            {" · "}{detail ?? (status === "running" && busy ? "In progress" : status === "completed" ? "Completed" : "Didn’t finish")}
+          </li>
+        ))}
+        {busy && !steps.some(({ status }) => status === "running") && <li>Preparing the response…</li>}
+      </ul>
+    </details>
+  );
 }
 
 export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "", person, reviewProfiles }: {
@@ -38,8 +69,12 @@ export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "
       body: { threadId: id, personId: body?.personId, message: messages.at(-1), previousMessageId: messages.at(-2)?.id },
     }),
   }));
+  const [activity, setActivity] = useState<ResearchActivity[]>([]);
   const { messages, sendMessage, regenerate, status, error, stop, clearError } = useChat<FounderChatMessage>({
     id: threadId, messages: initialMessages, transport,
+    onData(part) {
+      if (part.type === "data-activity") setActivity(part.data);
+    },
   });
   const [text, setText] = useState(initialDraft);
   const [file, setFile] = useState<File | null>(null);
@@ -79,6 +114,7 @@ export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "
       const message = text.trim() || (initialPerson && !file ? `Review ${initialPerson.name}.` : "");
       setText("");
       clearAttachment();
+      setActivity([]);
       await sendMessage({ text: message, files }, { body: { personId: person?.id } });
     } catch (error) {
       setFileError(error instanceof Error ? error.message : "Could not send the message.");
@@ -112,34 +148,42 @@ export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "
             {person ? <>Researching <Link className="text-primary underline" href={`/people?person=${encodeURIComponent(person.id)}`}>{person.name}</Link>. Add context if you have it.</>
               : "Paste a public profile or intro, or upload a PDF deck to research a founder."}
           </p>}
-          {messages.map((message) => (
-            <Message from={message.role} key={message.id} className={message.role === "assistant" ? "w-full max-w-none" : "ml-auto"}>
-              <MessageContent className="w-full space-y-3">
-                {message.parts.map((part, index) => {
-                  const key = `${message.id}-${index}`;
-                  if (part.type === "text") return <p key={key} className="whitespace-pre-wrap break-words">{part.text}</p>;
-                  if (part.type === "file") return <p key={key} className="flex items-center gap-2 break-all text-sm"><Paperclip className="size-4 shrink-0" />{part.filename || "Pitch deck"}</p>;
-                  if (part.type !== "data-research") return null;
-                  const result = part.data;
-                  if (result.kind === "clarification") return <p key={key}>{result.question}</p>;
-                  if (result.kind === "answer") return <MessageResponse key={key}>{result.reply}</MessageResponse>;
-                  return result.profile.researchBrief && (
-                    <section key={key} className="rounded-xl border border-border bg-background p-4 sm:p-6">
-                      <Link href={result.personUrl} className="text-sm text-primary underline underline-offset-4">
-                        {result.person.name} · Open saved review
-                      </Link>
-                      {reviewProfiles[result.reviewId] ?? (
-                        <div className="mt-3">
-                          <ResearchBrief brief={result.profile.researchBrief} sources={result.profile.sources} />
-                        </div>
-                      )}
-                    </section>
-                  );
-                })}
-              </MessageContent>
-            </Message>
-          ))}
-          {busy && <p role="status" className="text-sm text-muted-foreground">{hasReview ? "Working on it…" : "Checking Radar and researching public evidence…"}</p>}
+          {messages.map((message, index) => {
+            const replyActivity = messages[index + 1]?.parts.find((part) => part.type === "data-activity")?.data;
+            const activeTurn = message === lastMessage && message.role === "user";
+            const steps = activeTurn ? activity : replyActivity;
+            return (
+              <Fragment key={message.id}>
+                <Message from={message.role} className={message.role === "assistant" ? "w-full max-w-none" : "ml-auto"}>
+                  <MessageContent className="w-full space-y-3">
+                    {message.parts.map((part, index) => {
+                      const key = `${message.id}-${index}`;
+                      if (part.type === "text") return <p key={key} className="whitespace-pre-wrap break-words">{part.text}</p>;
+                      if (part.type === "file") return <p key={key} className="flex items-center gap-2 break-all text-sm"><Paperclip className="size-4 shrink-0" />{part.filename || "Pitch deck"}</p>;
+                      if (part.type !== "data-research") return null;
+                      const result = part.data;
+                      if (result.kind === "clarification") return <p key={key}>{result.question}</p>;
+                      if (result.kind === "answer") return <MessageResponse key={key}>{result.reply}</MessageResponse>;
+                      return result.profile.researchBrief && (
+                        <section key={key} className="rounded-xl border border-border bg-background p-4 sm:p-6">
+                          <Link href={result.personUrl} className="text-sm text-primary underline underline-offset-4">
+                            {result.person.name} · Open saved review
+                          </Link>
+                          {reviewProfiles[result.reviewId] ?? (
+                            <div className="mt-3">
+                              <ResearchBrief brief={result.profile.researchBrief} sources={result.profile.sources} />
+                            </div>
+                          )}
+                        </section>
+                      );
+                    })}
+                  </MessageContent>
+                </Message>
+                {message.role === "user" && (steps?.length || (activeTurn && busy)) &&
+                  <ResearchActivityDetails steps={steps ?? []} busy={activeTurn && busy} />}
+              </Fragment>
+            );
+          })}
         </ConversationContent>
         <ConversationScrollButton />
       </Conversation>
@@ -147,6 +191,7 @@ export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "
       {!busy && lastMessage?.role === "user" && (
         <Button variant="outline" className="mt-2 self-start" onClick={() => {
           clearError();
+          setActivity([]);
           void regenerate({ messageId: lastMessage.id, body: { personId: person?.id } }).finally(refreshHistory);
         }}>Retry last message</Button>
       )}

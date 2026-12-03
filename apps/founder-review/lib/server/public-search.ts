@@ -55,7 +55,7 @@ export async function publicSearch(queries: string[], objective: string, signal:
       prompt: `Search for these public professional facts. Write short factual sentences and cite each sentence inline. Keep distinct individuals separate. Objective: ${objective}
 Queries: ${queries.join("; ")}`,
       abortSignal: AbortSignal.any([signal, AbortSignal.timeout(40_000)]),
-      maxOutputTokens: 900,
+      maxOutputTokens: 4_096,
       maxRetries: 0,
     });
     const results = new Map<string, Omit<Source, "id">>();

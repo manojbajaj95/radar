@@ -22,7 +22,7 @@ export class ScoutRunError extends Error {
   }
 }
 
-function resolveRun(sourceId: string, option?: string) {
+export function resolveRun(sourceId: string, option?: string) {
   const source = scoutSources.find(({ id }) => id === sourceId);
   if (!source) throw new ScoutRunError("Choose a Scout source.", 400);
   const value = option?.trim() || undefined;
@@ -50,7 +50,7 @@ function resolveRun(sourceId: string, option?: string) {
   }
 }
 
-async function collectScoutRun(run: ReturnType<typeof resolveRun>, cwd: string, signal?: AbortSignal) {
+export async function collectScoutRun(run: ReturnType<typeof resolveRun>, cwd: string, signal?: AbortSignal) {
   const { source, option } = run;
   let stdout: string;
   try {

@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import { signalWithPeopleSchema } from "@boldcap/domain/signal";
 import { researchScoutAuthor } from "@boldcap/research/exa";
 import { z } from "zod";
+import { runD1Scout } from "./d1-scout.ts";
 import { linkConferenceOrcidAuthors } from "./conference-orcid-links.ts";
 import { linkNeuripsAuthors } from "./neurips-author-links.ts";
 import { ingestScoutResults, scoutReviewQueue } from "./scout-ingestion.ts";
@@ -15,7 +16,7 @@ import { previewScoutEnrichment, readHuggingFaceEdition } from "./scout-enrichme
 import { enrichmentBatchSchema, reviewedProfileLinksSchema, saveScoutEnrichment } from "./scout-enrichment-store.ts";
 
 const usage = `Usage:
-  yarn workspace @boldcap/ingestion scout-run <source> [option] [--db path]
+  yarn workspace @boldcap/ingestion scout-run <source> [option] [--db path | --d1 [--remote | --persist-to path]]
   yarn workspace @boldcap/ingestion follow-up --signal url [--limit 3] [--dry-run] [--reviewed profiles.json] [--retry] [--db path]
   yarn workspace @boldcap/ingestion link-iclr-authors <evidence.json> [--db path]
   yarn workspace @boldcap/ingestion link-icml-authors <evidence.json> [--seed] [--db path]
@@ -50,11 +51,16 @@ try {
     db: { type: "string" }, limit: { type: "string" }, signal: { type: "string" },
     edition: { type: "string" }, reviewed: { type: "string" }, seed: { type: "boolean" }, help: { type: "boolean" },
     "dry-run": { type: "boolean" }, retry: { type: "boolean" },
+    d1: { type: "boolean" }, remote: { type: "boolean" }, "persist-to": { type: "string" },
   } });
   const cwd = process.env.INIT_CWD ?? process.cwd();
   const root = fileURLToPath(new URL("../../../", import.meta.url));
   const db = values.db ? resolve(cwd, values.db) : resolve(root, ".local/radar.sqlite");
 
+  if ((values.d1 || values.remote || values["persist-to"]) &&
+      (action !== "scout-run" || !values.d1 || values.db || (values.remote && values["persist-to"]))) {
+    throw new Error("Use --d1 with scout-run. --remote and --persist-to select different D1 targets.");
+  }
   if (values.seed && action !== "link-icml-authors") throw new Error("--seed is available only with link-icml-authors.");
   if ((values["dry-run"] || values.retry) && action !== "follow-up") throw new Error("Use --dry-run and --retry with follow-up.");
   if (values.help) {
@@ -81,8 +87,9 @@ try {
     console.log(JSON.stringify({ db, ...report }, null, 2));
   } else if (action === "scout-run" && positionals.length >= 1 && positionals.length <= 2 && !values.limit && !values.signal && !values.edition && !values.reviewed) {
     const [source, option] = positionals;
-    const outcome = await runAndIngestScout(db, root, source, option);
-    console.log(JSON.stringify({ db, ...outcome }, null, 2));
+    const d1 = values.d1 ? { remote: values.remote ?? false, persistTo: values["persist-to"] && resolve(cwd, values["persist-to"]) } : undefined;
+    const outcome = d1 ? await runD1Scout(root, source, option, d1) : await runAndIngestScout(db, root, source, option);
+    console.log(JSON.stringify({ db: d1 ? (d1.remote ? "D1 remote" : "D1 local") : db, ...outcome }, null, 2));
   } else if (action === "ingest" && positionals.length <= 1 && !values.limit && !values.signal && !values.edition && !values.reviewed) {
     if (!positionals[0] && process.stdin.isTTY) throw new Error(usage);
     const input = positionals[0] ? readFileSync(resolve(cwd, positionals[0]), "utf8") : await readPipedInput();

@@ -22,4 +22,16 @@ export const chatResearchSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("answer"), reply: z.string() }),
 ]);
 
-export type FounderChatMessage = UIMessage<unknown, { research: z.infer<typeof chatResearchSchema> }>;
+const researchActivitySchema = z.array(z.object({
+  id: z.number().int(),
+  tool: z.enum(["crm_search_person", "web_search", "exa_enrich_person", "crm_save_person", "crm_save_founder_review"]),
+  status: z.enum(["running", "completed", "failed"]),
+  detail: z.string().max(120).optional(),
+}));
+
+export const chatDataSchemas = { research: chatResearchSchema, activity: researchActivitySchema };
+export type ResearchActivity = z.infer<typeof researchActivitySchema>[number];
+export type FounderChatMessage = UIMessage<unknown, {
+  research: z.infer<typeof chatResearchSchema>;
+  activity: ResearchActivity[];
+}>;

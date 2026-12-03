@@ -56,6 +56,41 @@ function readProfile(db: DatabaseSync, id: string, version: number, reviewId?: s
   const row = db.prepare("SELECT * FROM people WHERE id = ?").get(id);
   if (!row) return null;
 
+  const identifiers = db.prepare(profileIdentifiers).all(id);
+  const signals = db.prepare(profileSignals).all(id);
+  const reviews = version >= 2
+    ? db.prepare(profileReviews(Boolean(reviewId))).all(...(reviewId ? [id, reviewId] : [id]))
+    : [];
+  return personProfileFromRows(row, identifiers, signals, reviews, readPersonEnrichment(db, version, id)?.findings);
+}
+
+export const profileIdentifiers = `
+  SELECT kind, value, evidence_url FROM person_identifiers WHERE person_id = ? ORDER BY kind, value
+`;
+
+export const profileSignals = `
+  SELECT signals.url, signals.source, signals.title, signals.occurred_at,
+         MIN(signal_people.first_seen_at) AS first_linked_at
+  FROM signal_people JOIN signals ON signals.url = signal_people.signal_url
+  WHERE signal_people.person_id = ?
+  GROUP BY signals.url
+  ORDER BY first_linked_at DESC, signals.url
+`;
+
+export function profileReviews(filterByReview: boolean) {
+  return `
+    SELECT id, reviewed_at, approved_at, approved_by, profile_json FROM founder_reviews
+    WHERE person_id = ? ${filterByReview ? "AND id = ?" : ""}
+    ORDER BY approved_at DESC, id
+  `;
+}
+
+type Row = Record<string, unknown>;
+
+export function personProfileFromRows(
+  row: Row, identifiers: Row[], signals: Row[], reviewRows: Row[],
+  enrichmentFindings: PersonProfile["enrichmentFindings"] = [],
+): PersonProfile {
   const person = personRecordSchema.parse({
     ...JSON.parse(String(row.profile_json)),
     id: row.id,
@@ -64,44 +99,50 @@ function readProfile(db: DatabaseSync, id: string, version: number, reviewId?: s
     summary: row.summary ?? undefined,
     notes: row.notes ?? undefined,
   });
-  const identifiers = db.prepare(`
-    SELECT kind, value, evidence_url FROM person_identifiers WHERE person_id = ? ORDER BY kind, value
-  `).all(id).map((identifier) => ({
-    kind: String(identifier.kind),
-    value: String(identifier.value),
-    evidenceUrl: String(identifier.evidence_url),
-  }));
-  const signals = db.prepare(`
-    SELECT signals.url, signals.source, signals.title, signals.occurred_at,
-           MIN(signal_people.first_seen_at) AS first_linked_at
-    FROM signal_people JOIN signals ON signals.url = signal_people.signal_url
-    WHERE signal_people.person_id = ?
-    GROUP BY signals.url
-    ORDER BY first_linked_at DESC, signals.url
-  `).all(id).map((signal) => ({
-    url: String(signal.url),
-    source: String(signal.source),
-    title: String(signal.title),
-    occurredAt: typeof signal.occurred_at === "string" ? signal.occurred_at : null,
-    firstLinkedAt: String(signal.first_linked_at),
-  }));
-
-  const reviews = version >= 2 ? db.prepare(`
-    SELECT id, reviewed_at, approved_at, approved_by, profile_json FROM founder_reviews
-    WHERE person_id = ? ${reviewId ? "AND id = ?" : ""}
-    ORDER BY approved_at DESC, id
-  `).all(...(reviewId ? [id, reviewId] : [id])).map((review) => ({
+  const reviews = reviewRows.map((review) => ({
     id: String(review.id),
     reviewedAt: String(review.reviewed_at),
     approvedAt: String(review.approved_at),
     approvedBy: String(review.approved_by),
     profileJson: String(review.profile_json),
-  })) : [];
-
+  }));
   return {
-    ...person, createdAt: String(row.created_at), updatedAt: String(row.updated_at),
-    identifiers, signals, reviews, researchBrief: latestResearchBrief(reviews),
-    enrichmentFindings: readPersonEnrichment(db, version, id)?.findings ?? [],
+    ...person,
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+    identifiers: identifiers.map((identifier) => ({
+      kind: String(identifier.kind),
+      value: String(identifier.value),
+      evidenceUrl: String(identifier.evidence_url),
+    })),
+    signals: signals.map((signal) => ({
+      url: String(signal.url),
+      source: String(signal.source),
+      title: String(signal.title),
+      occurredAt: typeof signal.occurred_at === "string" ? signal.occurred_at : null,
+      firstLinkedAt: String(signal.first_linked_at),
+    })),
+    reviews,
+    researchBrief: latestResearchBrief(reviews),
+    enrichmentFindings,
+  };
+}
+
+export const peoplePageQuery = `
+  SELECT id, name, status, (
+    SELECT COUNT(DISTINCT signal_url) FROM signal_people WHERE person_id = people.id
+  ) AS signal_count
+  FROM people
+  ORDER BY name COLLATE NOCASE, id
+  LIMIT ? OFFSET ?
+`;
+
+export function personListItem(row: Row): PersonListItem {
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    status: personStatusSchema.parse(row.status),
+    signalCount: Number(row.signal_count),
   };
 }
 
@@ -124,19 +165,7 @@ export function readPeoplePage(path: string, requestedPage: number, pageSize: nu
     const total = Number(db.prepare("SELECT COUNT(*) AS total FROM people").get()?.total);
     const pageCount = Math.max(1, Math.ceil(total / pageSize));
     const page = Math.min(requestedPage, pageCount);
-    const items = db.prepare(`
-      SELECT id, name, status, (
-        SELECT COUNT(DISTINCT signal_url) FROM signal_people WHERE person_id = people.id
-      ) AS signal_count
-      FROM people
-      ORDER BY name COLLATE NOCASE, id
-      LIMIT ? OFFSET ?
-    `).all(pageSize, (page - 1) * pageSize).map((row) => ({
-      id: String(row.id),
-      name: String(row.name),
-      status: personStatusSchema.parse(row.status),
-      signalCount: Number(row.signal_count),
-    }));
+    const items = db.prepare(peoplePageQuery).all(pageSize, (page - 1) * pageSize).map(personListItem);
     const profile = personId ? readProfile(db, personId, version) : null;
     return { databaseAvailable: true, page, pageCount, total, items, profile };
   }) ?? { databaseAvailable: false, page: 1, pageCount: 1, total: 0, items: [], profile: null };

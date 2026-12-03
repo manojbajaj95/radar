@@ -8,7 +8,7 @@ export function reviewModel() {
   return {
     model: openai.responses(modelId),
     providerOptions: {
-      openai: { store: false, ...(modelId === "gpt-6-luna" ? { reasoningEffort: "none" } : {}) },
+      openai: { store: false, reasoningEffort: "high" },
     },
   };
 }

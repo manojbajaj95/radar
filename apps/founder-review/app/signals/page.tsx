@@ -9,6 +9,8 @@ import { RadarShell } from "@/components/radar-shell";
 import { ScoutRunForm } from "@/components/scout-run-form";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input, NativeSelect } from "@/components/ui/native-field";
+import { readD1SignalsPage } from "@/lib/server/d1-browse";
+import { radarD1 } from "@/lib/server/radar-d1";
 import { assertLocalRadarPage, radarDatabasePath } from "@/lib/server/radar-database";
 import { cn } from "@/lib/utils";
 
@@ -43,14 +45,17 @@ export default async function Signals({ searchParams }: PageProps<"/signals">) {
     : from && through && from > through ? "The start date must be on or before the end date." : undefined;
   const requestedPage = typeof query.page === "string" && /^[1-9]\d*$/.test(query.page) ? Number(query.page) : 1;
   const filters = { source, from, through };
-  const result = readSignalsPage(
-    radarDatabasePath(), Number.isSafeInteger(requestedPage) ? requestedPage : 1, pageSize, filters,
-  );
+  const db = await radarD1();
+  const pageNumber = Number.isSafeInteger(requestedPage) ? requestedPage : 1;
+  const result = db
+    ? await readD1SignalsPage(db, pageNumber, pageSize, filters)
+    : readSignalsPage(radarDatabasePath(), pageNumber, pageSize, filters);
   const initialSource = scoutSources.find(({ id }) => id === query.run)?.id;
   const sourceOptions = new Set<string>(scoutSources.map(({ id }) => id));
   for (const storedSource of result?.storedSources ?? []) sourceOptions.add(storedSource);
   if (source) sourceOptions.add(source);
   const filtered = source || from || through || dateError;
+  const readOnly = process.env.RADAR_HOSTED_READ_ONLY === "true";
   const first = result ? (result.page - 1) * pageSize + 1 : 1;
 
   return (
@@ -61,7 +66,7 @@ export default async function Signals({ searchParams }: PageProps<"/signals">) {
           <Link href="/settings/scout" className="rounded-sm text-sm text-primary underline-offset-4 hover:underline focus-visible:outline-2">Scout sources</Link>
         </header>
 
-        <ScoutRunForm key={initialSource ?? "default"} initialSource={initialSource} />
+        {!readOnly && <ScoutRunForm key={initialSource ?? "default"} initialSource={initialSource} />}
 
         <section aria-labelledby="saved-signals" className="mt-9">
           <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
@@ -140,9 +145,9 @@ export default async function Signals({ searchParams }: PageProps<"/signals">) {
                           {signal.conflictCount > 0 && <span>{count.format(signal.conflictCount)} identity {signal.conflictCount === 1 ? "conflict" : "conflicts"}</span>}
                         </p>
                       )}
-                      <Link href={`/chat?signal=${encodeURIComponent(signal.url)}`} prefetch={false} className="mt-2 inline-block rounded-sm text-xs text-primary underline-offset-4 hover:underline focus-visible:outline-2">
+                      {!readOnly && <Link href={`/chat?signal=${encodeURIComponent(signal.url)}`} prefetch={false} className="mt-2 inline-block rounded-sm text-xs text-primary underline-offset-4 hover:underline focus-visible:outline-2">
                         Research in chat
-                      </Link>
+                      </Link>}
                     </div>
                     <dl className="flex flex-wrap gap-x-3 gap-y-2 text-xs text-muted-foreground sm:block sm:space-y-2">
                       <div>

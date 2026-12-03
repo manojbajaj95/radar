@@ -4,7 +4,7 @@ import { createUIMessageStream, createUIMessageStreamResponse, validateUIMessage
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
-import { chatResearchSchema, type FounderChatMessage } from "@/lib/chat";
+import { chatDataSchemas, type FounderChatMessage, type ResearchActivity } from "@/lib/chat";
 import { MAX_INTRO_LENGTH, MAX_PDF_BYTES } from "@/lib/review";
 import { readDeck } from "@/lib/server/intake-pdf";
 import { readSavedResearchReview, researchReviewId } from "@/lib/server/profile-research";
@@ -29,14 +29,14 @@ const chatInput = z.object({
   }),
 });
 
-function streamResponse(reply: () => Promise<FounderChatMessage>) {
+function streamResponse(reply: (report: (activity: ResearchActivity[]) => void) => Promise<FounderChatMessage>) {
   return createUIMessageStreamResponse({
     stream: createUIMessageStream<FounderChatMessage>({
       async execute({ writer }) {
-        const message = await reply();
+        const message = await reply((data) => writer.write({ type: "data-activity", data, transient: true }));
         writer.write({ type: "start", messageId: message.id });
         for (const part of message.parts) {
-          if (part.type === "data-research") writer.write(part);
+          if (part.type === "data-research" || part.type === "data-activity") writer.write(part);
         }
         writer.write({ type: "finish", finishReason: "stop" });
       },
@@ -74,7 +74,7 @@ export async function POST(request: Request) {
     const path = radarDatabasePath();
     const thread = readChatThread(path, threadId);
     const stored = thread ? await validateUIMessages<FounderChatMessage>({
-      messages: thread.messages, dataSchemas: { research: chatResearchSchema },
+      messages: thread.messages, dataSchemas: chatDataSchemas,
     }) : [];
     const last = stored.at(-1);
     const retry = last?.role === "user" && last.id === message.id;
@@ -104,6 +104,10 @@ export async function POST(request: Request) {
     const text = saved || userMessages.length === 1 ? latestText
       : userMessages.slice(0, -1).map(messageText).join("\n").slice(0, 16_000);
     const clarification = !saved && userMessages.length > 1 ? latestText || undefined : undefined;
+    const priorQuestion = clarification ? predecessor?.parts.find((part) =>
+      part.type === "data-research" && part.data.kind === "clarification") : undefined;
+    const clarificationQuestion = priorQuestion?.type === "data-research" && priorQuestion.data.kind === "clarification"
+      ? priorQuestion.data.question : undefined;
     const extractedDeck = saved ? undefined : await deckText(userMessages) || undefined;
     if (!latestText && !extractedDeck && (!personId || saved)) throw new RequestError("Enter a message or attach a PDF.");
     if (saved && latest.parts.some((part) => part.type === "file")) {
@@ -127,11 +131,17 @@ export async function POST(request: Request) {
     if (!storedTurn) throw stale;
     const revision = (thread?.revision ?? 0) + 1;
 
-    return streamResponse(async () => {
+    return streamResponse(async (report) => {
+      const activity = new Map<number, ResearchActivity>();
       const data = await runProfileResearch(path, {
-        ...intake, reviewId: researchReviewId(`${threadId}:${latest.id}`, intake), discussion,
-      }, request.signal);
-      const response: FounderChatMessage = { id: randomUUID(), role: "assistant", parts: [{ type: "data-research", data }] };
+        ...intake, clarificationQuestion, reviewId: researchReviewId(`${threadId}:${latest.id}`, intake), discussion,
+      }, request.signal, (step) => {
+        activity.set(step.id, step);
+        report([...activity.values()]);
+      });
+      const response: FounderChatMessage = { id: randomUUID(), role: "assistant", parts: [] };
+      if (activity.size) response.parts.push({ type: "data-activity", data: [...activity.values()] });
+      response.parts.push({ type: "data-research", data });
       if (!updateChatThread(path, threadId, revision, [...messages, response])) throw stale;
       return response;
     });
