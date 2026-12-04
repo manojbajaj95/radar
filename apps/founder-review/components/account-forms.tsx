@@ -6,7 +6,7 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/native-field";
 
-export function SignInForm() {
+export function SignInForm({ oauthQuery }: { oauthQuery?: string }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
@@ -18,10 +18,24 @@ export function SignInForm() {
     try {
       const response = await fetch("/api/auth/sign-in/email", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: String(form.get("email")).trim(), password: form.get("password") }),
+        headers: { Accept: "application/json", "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: String(form.get("email")).trim(),
+          password: form.get("password"),
+          oauth_query: oauthQuery,
+        }),
       });
       if (response.ok) {
+        if (oauthQuery) {
+          const result = await response.json();
+          if (result.redirect === true && typeof result.url === "string") {
+            window.location.replace(result.url);
+            return;
+          }
+          setError("Restart the MCP connection from your client.");
+          setPending(false);
+          return;
+        }
         window.location.replace("/chat");
         return;
       }

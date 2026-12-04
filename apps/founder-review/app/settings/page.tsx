@@ -13,13 +13,11 @@ export default async function Settings() {
   await assertLocalRadarPage();
   const origin = process.env.FOUNDER_REVIEW_URL;
   const endpoint = origin ? new URL("/api/mcp", origin).href : undefined;
-  const configured = Boolean(process.env.RADAR_MCP_TOKEN?.trim());
   const claudeConfig = endpoint && JSON.stringify({
     mcpServers: {
       radar: {
         type: "http",
         url: endpoint,
-        headers: { Authorization: "Bearer ${RADAR_MCP_TOKEN}" },
       },
     },
   }, null, 2);
@@ -40,11 +38,6 @@ export default async function Settings() {
           <div>
             <h2 id="mcp-heading" className="font-heading text-xl">MCP connections</h2>
             {endpoint && <p className="mt-1 break-all font-mono text-sm text-muted-foreground">{endpoint}</p>}
-            {!configured && (
-              <p className="mt-2 text-sm text-muted-foreground">
-                Set <code>RADAR_MCP_TOKEN</code> in the Radar server environment to enable connections.
-              </p>
-            )}
           </div>
           <div className="space-y-2">
             <h3 className="text-sm font-semibold">Claude Code</h3>
@@ -60,15 +53,14 @@ export default async function Settings() {
             )}
             <ol className="ml-5 list-decimal space-y-1 text-sm text-muted-foreground">
               <li>Place the downloaded file in your project as <code>.mcp.json</code>. If the file exists, merge the <code>radar</code> entry into <code>mcpServers</code>.</li>
-              <li>Set <code>RADAR_MCP_TOKEN</code> in the environment that launches Claude Code. Use the token provided by your Radar administrator.</li>
-              <li>Open Claude Code in that project, approve the Radar server, and run <code>/mcp</code> to check the connection.</li>
+              <li>Open Claude Code in that project and run <code>/mcp</code>. Select Radar, then sign in to Radar and approve access.</li>
             </ol>
             <p className="text-sm text-muted-foreground">Try asking Claude to look up a person in Radar by name or public profile URL.</p>
           </div>
           <div className="space-y-1 border-t border-border pt-4">
             <h3 className="text-sm font-semibold">ChatGPT</h3>
             <p className="text-sm text-muted-foreground">
-              Connecting Radar as a ChatGPT plugin requires OAuth support. This Radar endpoint authenticates with a bearer token.
+              Add a custom MCP server with the HTTPS URL above and choose OAuth. Sign in to Radar when prompted and approve access.
             </p>
             <a className="text-sm text-primary underline underline-offset-4" href="https://developers.openai.com/api/docs/guides/custom-mcp-server">
               ChatGPT custom MCP setup

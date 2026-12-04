@@ -1,7 +1,12 @@
+import { mcp } from "@better-auth/mcp";
+import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import { betterAuth } from "better-auth";
+import { jwt } from "better-auth/plugins";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+
+export const radarMcpScope = "radar:mcp";
 
 export function openRadarAuth(provisioning = false) {
   const secret = process.env.BETTER_AUTH_SECRET?.trim();
@@ -18,6 +23,19 @@ export function openRadarAuth(provisioning = false) {
     baseURL,
     secret,
     database,
+    plugins: [
+      jwt({ jwt: { issuer: baseURL }, disableSettingJwtHeader: true }),
+      mcp({
+        resource: new URL("/api/mcp", baseURL).href,
+        loginPage: "/sign-in",
+        consentPage: "/mcp/authorize",
+        scopes: [radarMcpScope, "offline_access"],
+        grantTypes: ["authorization_code", "refresh_token"],
+        allowDynamicClientRegistration: true,
+        allowUnauthenticatedClientRegistration: true,
+        clientRegistrationDefaultApplicationType: "infer",
+      }),
+    ],
     emailAndPassword: {
       enabled: true,
       disableSignUp: !provisioning,
@@ -37,4 +55,16 @@ export function getRadarAuth() {
 
 export function getRadarSession(headers: Headers) {
   return getRadarAuth().api.getSession({ headers, query: { disableRefresh: true } });
+}
+
+export async function getRadarOAuthQuery(searchParams: Record<string, string | string[] | undefined>) {
+  if (!searchParams.sig) return undefined;
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(searchParams)) {
+    for (const entry of typeof value === "string" ? [value] : value ?? []) {
+      params.append(name, entry);
+    }
+  }
+  const { secret } = await getRadarAuth().$context;
+  return await verifyOAuthQueryParams(params.toString(), secret) ? params : undefined;
 }

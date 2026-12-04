@@ -1,24 +1,14 @@
+import { requireMcpAuth } from "@better-auth/mcp";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { createHash, timingSafeEqual } from "node:crypto";
 
+import { getRadarAuth, radarMcpScope } from "@/lib/server/auth";
 import { radarDatabasePath } from "@/lib/server/radar-database";
 import { createResearchMcpServer } from "@/lib/server/research-tools";
 
 export const runtime = "nodejs";
 export const maxDuration = 90;
 
-function digest(value: string) {
-  return createHash("sha256").update(value).digest();
-}
-
-export async function POST(request: Request) {
-  const token = process.env.RADAR_MCP_TOKEN?.trim();
-  if (!token) return new Response("Radar MCP is not configured.", { status: 503 });
-  const authorization = request.headers.get("authorization") ?? "";
-  if (!timingSafeEqual(digest(authorization), digest(`Bearer ${token}`))) {
-    return new Response("Unauthorized", { status: 401, headers: { "WWW-Authenticate": "Bearer" } });
-  }
-
+async function handleMcp(request: Request) {
   const server = createResearchMcpServer(radarDatabasePath());
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   try {
@@ -28,3 +18,15 @@ export async function POST(request: Request) {
     await server.close();
   }
 }
+
+function authorizeMcp(request: Request) {
+  const origin = process.env.FOUNDER_REVIEW_URL!;
+  return requireMcpAuth(getRadarAuth(), handleMcp, {
+    resource: new URL("/api/mcp", origin).href,
+    issuer: origin,
+    requiredScopes: [radarMcpScope],
+  })(request);
+}
+
+export const GET = authorizeMcp;
+export const POST = authorizeMcp;

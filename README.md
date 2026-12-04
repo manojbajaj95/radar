@@ -26,7 +26,9 @@ Open `/chat`, paste a public profile or professional intro or upload a text-base
 
 Set `OPENROUTER_KEY` or `OPENROUTER_API_KEY` for Chat. The default model is `google/gemini-4-neon`. Set `FOUNDER_REVIEW_MODEL` to use another OpenRouter model. Public web search uses Exa and `EXA_API_KEY` by default. To use Parallel for web search, set `RADAR_SEARCH_PROVIDER=parallel` and `PARALLEL_API_KEY`. New person enrichment uses Exa and still requires `EXA_API_KEY`.
 
-Radar's MCP tools are available at `/api/mcp` over Streamable HTTP when `RADAR_MCP_TOKEN` is set in server configuration. Send it as a bearer token. Use `crm_search_person` to look for a matching Person and saved Exa findings. If needed, `exa_enrich_person` takes public identity clues and returns a receipt for `crm_save_person`. Saving checks the corroborated identifiers against Radar again and returns conflicts for review. `web_search` returns evidence, citation IDs, and a signed receipt. Pass those receipts with the cited brief, confirmed Person ID, and a stable review UUID to `crm_save_founder_review`. A retry with the same UUID returns the saved review.
+Radar's MCP tools are available at `/api/mcp` over Streamable HTTP with OAuth. Open **Settings → MCP connections** for the endpoint URL and the Claude Code setup file. In your MCP client, sign in with your Radar account and approve access. For ChatGPT, use the hosted HTTPS endpoint and choose OAuth. Existing connections that used a shared token need to reconnect.
+
+Use `crm_search_person` to look for a matching Person and saved Exa findings. If needed, `exa_enrich_person` takes public identity clues and returns a receipt for `crm_save_person`. Saving checks the corroborated identifiers against Radar again and returns conflicts for review. `web_search` returns evidence, citation IDs, and a signed receipt. Pass those receipts with the cited brief, confirmed Person ID, and a stable review UUID to `crm_save_founder_review`. A retry with the same UUID returns the saved review.
 
 Set `HARVEST_API_KEY` in server configuration to enable LinkedIn lookups in Chat. The `get_linkedin_profile` MCP tool takes a public LinkedIn `/in/` profile URL and returns professional details, a source ID, and an evidence receipt for `crm_save_founder_review`.
 
@@ -65,7 +67,7 @@ Set `BETTER_AUTH_SECRET` to a stable random value of at least 32 characters in s
 
 Create an account with `yarn workspace founder-review add-user <email> "<name>"`. In a terminal, the command prompts for the password without echoing it. Use a password of at least 12 characters and share it through a secure channel. Each person can sign in to the shared Radar workspace with their own account. Public registration is closed.
 
-The browser and app API require a session. External MCP clients continue to authenticate with `RADAR_MCP_TOKEN`.
+The browser and app API require a session. External MCP clients authenticate with OAuth access tokens issued for Radar MCP.
 
 ## Railway deployment
 

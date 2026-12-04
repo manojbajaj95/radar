@@ -13,10 +13,15 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(origin, { headers: { "Cache-Control": "private, no-store" } });
   }
   if (pathname.startsWith("/api/auth/")) return NextResponse.next();
+  if (pathname === "/.well-known/oauth-authorization-server" ||
+      pathname === "/.well-known/oauth-protected-resource" ||
+      pathname === "/.well-known/oauth-protected-resource/api/mcp") {
+    return NextResponse.next();
+  }
 
   const session = await getRadarSession(request.headers);
   if (pathname === "/sign-in") {
-    return session ? redirectTo("/chat") : NextResponse.next();
+    return session && !request.nextUrl.searchParams.has("sig") ? redirectTo("/chat") : NextResponse.next();
   }
   if (session) return NextResponse.next({ headers: { "Cache-Control": "private, no-store" } });
   if (pathname.startsWith("/api/")) {
