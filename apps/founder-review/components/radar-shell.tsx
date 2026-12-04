@@ -2,6 +2,7 @@ import { MessageSquare, Radar, Settings, UsersRound } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { SignOutButton } from "@/components/account-forms";
 import { FeedbackDialog } from "@/components/feedback-dialog";
 import { RadarSearch } from "@/components/radar-search";
 import { buttonVariants } from "@/components/ui/button";
@@ -42,6 +43,7 @@ export function RadarShell({ active, children, viewport = false }: {
             </Link>
           ))}
           <FeedbackDialog />
+          <SignOutButton />
         </nav>
       </aside>
       <main id="radar-main" tabIndex={-1} className={cn("min-w-0", viewport && "min-h-0 flex-1")}>

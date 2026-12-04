@@ -59,9 +59,19 @@ yarn check
 
 For fnm, use `fnm use` in place of `nvm use`. The root lockfile covers the active packages. Local workspace dependencies use `workspace:*`. `yarn check` runs type checking and lint.
 
+## Radar accounts
+
+Set `BETTER_AUTH_SECRET` to a stable random value of at least 32 characters in server configuration. For local use, put it in `.env.local`. Radar creates `radar-auth.sqlite` alongside the Radar database and uses it to store accounts and sessions.
+
+Create an account with `yarn workspace founder-review add-user <email> "<name>"`. In a terminal, the command prompts for the password without echoing it. Use a password of at least 12 characters and share it through a secure channel. Each person can sign in to the shared Radar workspace with their own account. Public registration is closed.
+
+The browser and app API require a session. External MCP clients continue to authenticate with `RADAR_MCP_TOKEN`.
+
 ## Railway deployment
 
 Deploy from the repository root using the [Dockerfile](Dockerfile). Attach a persistent volume at `/data` so the app keeps `/data/radar.sqlite` across deployments. The server listens on Railway's `PORT` and uses its public domain as the app origin. Set `FOUNDER_REVIEW_URL` if the app should use a different HTTPS origin.
+
+Set `BETTER_AUTH_SECRET` on the service before deploying. Run the account command from a shell on the running service so it writes to `/data/radar-auth.sqlite`.
 
 Scout can run on demand from Signals without provider keys. From a shell in the running service, use `yarn workspace @boldcap/ingestion scout-run hacker-news --db /data/radar.sqlite` to run the same ingestion against the hosted database.
 
