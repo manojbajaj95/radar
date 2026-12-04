@@ -1,5 +1,3 @@
-import type { D1Database } from "@cloudflare/workers-types";
-import { readD1PersonResearchContext } from "@boldcap/ingestion/d1-research";
 import { personIdentifierUrl, publicPersonIdentifier, readPersonResearchContext } from "@boldcap/ingestion/person-research";
 import { exaPersonResearchSchema } from "@boldcap/research/exa";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -62,7 +60,7 @@ function supportedProfiles(text: string) {
 }
 
 export async function runProfileResearch(
-  database: string | D1Database,
+  database: string,
   input: {
     text: string; personId?: string; clarification?: string; clarificationQuestion?: string; reviewId: string; deckText?: string;
     discussion?: { saved: z.infer<typeof savedResearchReviewSchema>; context: string };
@@ -76,8 +74,7 @@ export async function runProfileResearch(
   const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(160_000)]);
   const client = new Client({ name: "radar-profile-research", version: "1.0.0" });
   const server = createResearchMcpServer(database);
-  const personContext = (id: string) => typeof database === "string"
-    ? readPersonResearchContext(database, id) : readD1PersonResearchContext(database, id);
+  const personContext = (id: string) => readPersonResearchContext(database, id);
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const sources = new Map<string, Source>();
   const lookedUp = new Set<string>();

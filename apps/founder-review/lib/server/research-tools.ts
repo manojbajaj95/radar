@@ -1,5 +1,3 @@
-import type { D1Database } from "@cloudflare/workers-types";
-import { saveD1ResearchPerson, searchD1ResearchPeople } from "@boldcap/ingestion/d1-research";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { createHash } from "node:crypto";
 import { researchBriefSchema, reviewSourceSchema, type ReviewSource } from "@boldcap/domain/research-brief";
@@ -43,7 +41,7 @@ async function toolResult(run: () => unknown | Promise<unknown>, fallback: strin
   }
 }
 
-export function createResearchMcpServer(database: string | D1Database, { readOnly = false } = {}) {
+export function createResearchMcpServer(database: string) {
   const server = new McpServer({ name: "radar-research", version: "1.0.0" });
   server.registerTool("crm_search_person", {
     description: "Search Radar by exact public profile URLs, with an optional name lookup. A name-only result is a possible namesake. Exact matches include saved Exa enrichment when available.",
@@ -52,12 +50,10 @@ export function createResearchMcpServer(database: string | D1Database, { readOnl
   }, (input) => toolResult(
     () => {
       const subject = { ...input, profiles: checkedProfiles(input.profiles) };
-      return typeof database === "string" ? searchResearchPeople(database, subject) : searchD1ResearchPeople(database, subject);
+      return searchResearchPeople(database, subject);
     },
     "CRM lookup failed. Check the public profile URLs and retry.",
   ));
-
-  if (readOnly) return server;
 
   server.registerTool("exa_enrich_person", {
     description: "Research a candidate from public identity clues. No CRM ID is needed. Returns cited findings, corroborated profiles, and a receipt to pass to crm_save_person.",
@@ -80,8 +76,7 @@ export function createResearchMcpServer(database: string | D1Database, { readOnl
   }, ({ receipt }) => toolResult(async () => {
     const saved = await open<unknown>(receipt, "research-tools", "enrichment");
     const { candidate: subject, enrichment } = receiptInput.parse(saved);
-    return typeof database === "string"
-      ? saveResearchPerson(database, subject, enrichment) : saveD1ResearchPerson(database, subject, enrichment);
+    return saveResearchPerson(database, subject, enrichment);
   }, "Could not save the enriched Person. Check the receipt or repeat enrichment."));
 
   server.registerTool("web_search", {

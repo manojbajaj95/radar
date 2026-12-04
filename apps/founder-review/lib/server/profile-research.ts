@@ -1,6 +1,4 @@
 import { createHash } from "node:crypto";
-import type { D1Database } from "@cloudflare/workers-types";
-import { readD1FounderReview, readD1PersonResearchContext, saveD1FounderReview } from "@boldcap/ingestion/d1-research";
 import { readPersonResearchContext } from "@boldcap/ingestion/person-research";
 import { readFounderReview, saveFounderReview } from "@boldcap/ingestion/founder-reviews";
 import { researchBriefSchema, type ResearchBrief } from "@boldcap/domain/research-brief";
@@ -54,8 +52,8 @@ export function prepareResearchBrief(person: { id: string; name: string }, outpu
   });
 }
 
-export async function readSavedResearchReview(database: string | D1Database, reviewId: string) {
-  const row = typeof database === "string" ? readFounderReview(database, reviewId) : await readD1FounderReview(database, reviewId);
+export async function readSavedResearchReview(database: string, reviewId: string) {
+  const row = readFounderReview(database, reviewId);
   return decodeSavedResearchReview(row, reviewId);
 }
 
@@ -67,9 +65,8 @@ function decodeSavedResearchReview(row: { personId: string; name: string; profil
   return { person, reviewId, personUrl: `/people?person=${encodeURIComponent(person.id)}#review-${reviewId}`, profile };
 }
 
-export async function saveResearchReview(database: string | D1Database, personId: string, reviewId: string, brief: ResearchBrief, sources: Source[]) {
-  const { id, name } = typeof database === "string"
-    ? readPersonResearchContext(database, personId) : await readD1PersonResearchContext(database, personId);
+export async function saveResearchReview(database: string, personId: string, reviewId: string, brief: ResearchBrief, sources: Source[]) {
+  const { id, name } = readPersonResearchContext(database, personId);
   const profile = prepareResearchBrief({ id, name }, brief, sources);
   const now = new Date().toISOString();
   const review = {
@@ -77,14 +74,8 @@ export async function saveResearchReview(database: string | D1Database, personId
     researchStatus: personStatusByAction[brief.recommendation.action],
     reviewedAt: now, approvedAt: now, approvedBy: "Radar research agent", profileJson: JSON.stringify(profile),
   };
-  let saved;
-  if (typeof database === "string") {
-    saveFounderReview(database, { ...review, target: { id, create: false }, existingPersonOnly: true });
-    saved = await readSavedResearchReview(database, reviewId);
-  } else {
-    const row = await saveD1FounderReview(database, { ...review, personId: id });
-    saved = decodeSavedResearchReview(row, reviewId);
-  }
+  saveFounderReview(database, { ...review, target: { id, create: false }, existingPersonOnly: true });
+  const saved = await readSavedResearchReview(database, reviewId);
   if (!saved || saved.person.id !== personId) throw new RequestError("The review ID belongs to another review.", 409);
   return saved;
 }

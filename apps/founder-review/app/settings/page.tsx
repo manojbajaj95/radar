@@ -64,9 +64,6 @@ export default async function Settings() {
               <li>Open Claude Code in that project, approve the Radar server, and run <code>/mcp</code> to check the connection.</li>
             </ol>
             <p className="text-sm text-muted-foreground">Try asking Claude to look up a person in Radar by name or public profile URL.</p>
-            {process.env.RADAR_HOSTED_READ_ONLY === "true" && (
-              <p className="text-sm text-muted-foreground">This deployment provides read-only CRM lookup.</p>
-            )}
           </div>
           <div className="space-y-1 border-t border-border pt-4">
             <h3 className="text-sm font-semibold">ChatGPT</h3>

@@ -1,4 +1,3 @@
-import { createD1ChatThread, readD1ChatThread, readD1PersonReference, updateD1ChatThread } from "@boldcap/ingestion/d1-research";
 import { createChatThread, readChatThread, updateChatThread } from "@boldcap/ingestion/chat-threads";
 import { PersonResearchError, readPersonReference } from "@boldcap/ingestion/person-research";
 import { createUIMessageStream, createUIMessageStreamResponse, validateUIMessages } from "ai";
@@ -9,7 +8,6 @@ import { chatDataSchemas, type FounderChatMessage, type ResearchActivity } from 
 import { MAX_INTRO_LENGTH, MAX_PDF_BYTES } from "@/lib/review";
 import { readSavedResearchReview, researchReviewId } from "@/lib/server/profile-research";
 import { runProfileResearch } from "@/lib/server/profile-research-run";
-import { radarD1 } from "@/lib/server/radar-d1";
 import { radarDatabasePath } from "@/lib/server/radar-database";
 import { assertLocal, failure, readJson, RequestError } from "@/lib/server/request";
 
@@ -74,9 +72,8 @@ export async function POST(request: Request) {
   try {
     assertLocal(request);
     const { threadId, message, personId: requestedPerson, previousMessageId } = chatInput.parse(await readJson(request, 12_000_000));
-    const db = await radarD1();
     const path = radarDatabasePath();
-    const thread = db ? await readD1ChatThread(db, threadId) : readChatThread(path, threadId);
+    const thread = readChatThread(path, threadId);
     const stored = thread ? await validateUIMessages<FounderChatMessage>({
       messages: thread.messages, dataSchemas: chatDataSchemas,
     }) : [];
@@ -91,7 +88,7 @@ export async function POST(request: Request) {
 
     const personId = thread ? thread.personId : requestedPerson;
     const person = !thread && personId
-      ? (db ? await readD1PersonReference(db, personId) : readPersonReference(path, personId)) : null;
+      ? readPersonReference(path, personId) : null;
     if (!thread && personId && !person) throw new RequestError("This Person is no longer in Radar.", 404);
     const latest = retry ? last : message;
     const messages = retry ? stored : [...stored, latest];
@@ -101,7 +98,7 @@ export async function POST(request: Request) {
       ? message.parts.flatMap((part) => part.type === "data-research" && part.data.kind === "brief" ? [part.data.reviewId] : [])
       : []);
     const reviewId = briefs.at(-1);
-    const saved = reviewId ? await readSavedResearchReview(db ?? path, reviewId) : undefined;
+    const saved = reviewId ? await readSavedResearchReview(path, reviewId) : undefined;
     if (reviewId && !saved) throw new RequestError("That saved review could not be found. Start a new chat.", 404);
 
     const userMessages = messages.filter(({ role }) => role === "user");
@@ -113,9 +110,6 @@ export async function POST(request: Request) {
       part.type === "data-research" && part.data.kind === "clarification") : undefined;
     const clarificationQuestion = priorQuestion?.type === "data-research" && priorQuestion.data.kind === "clarification"
       ? priorQuestion.data.question : undefined;
-    if (db && userMessages.some(({ parts }) => parts.some(({ type }) => type === "file"))) {
-      throw new RequestError("Paste the relevant deck text to research in D1 Chat.", 415);
-    }
     const extractedDeck = saved ? undefined : await deckText(userMessages) || undefined;
     if (!latestText && !extractedDeck && (!personId || saved)) throw new RequestError("Enter a message or attach a PDF.");
     if (saved && latest.parts.some((part) => part.type === "file")) {
@@ -133,17 +127,15 @@ export async function POST(request: Request) {
     } : undefined;
 
     const title = person?.name || latestText.replace(/\s+/g, " ").slice(0, 72) || "Pitch deck";
-    const update = (revision: number, next: FounderChatMessage[]) => db
-      ? updateD1ChatThread(db, threadId, revision, next) : updateChatThread(path, threadId, revision, next);
+    const update = (revision: number, next: FounderChatMessage[]) => updateChatThread(path, threadId, revision, next);
     const newThread = { id: threadId, personId, title, messages };
-    const storedTurn = thread ? await update(thread.revision, messages)
-      : db ? await createD1ChatThread(db, newThread) : createChatThread(path, newThread);
+    const storedTurn = thread ? update(thread.revision, messages) : createChatThread(path, newThread);
     if (!storedTurn) throw stale;
     const revision = (thread?.revision ?? 0) + 1;
 
     return streamResponse(async (report) => {
       const activity = new Map<number, ResearchActivity>();
-      const data = await runProfileResearch(db ?? path, {
+      const data = await runProfileResearch(path, {
         ...intake, clarificationQuestion, reviewId: researchReviewId(`${threadId}:${latest.id}`, intake), discussion,
       }, request.signal, (step) => {
         activity.set(step.id, step);
@@ -152,7 +144,7 @@ export async function POST(request: Request) {
       const response: FounderChatMessage = { id: randomUUID(), role: "assistant", parts: [] };
       if (activity.size) response.parts.push({ type: "data-activity", data: [...activity.values()] });
       response.parts.push({ type: "data-research", data });
-      if (!await update(revision, [...messages, response])) throw stale;
+      if (!update(revision, [...messages, response])) throw stale;
       return response;
     });
   } catch (error) {

@@ -42,14 +42,6 @@ yarn workspace @boldcap/ingestion review --limit 10
 
 The `scout-run` command and the **Run Scout** form share run history in `.local/radar.sqlite`. A completed run returns **Already ingested** before contacting the source. Hugging Face uses the edition date (today in UTC by default), conferences use the edition year, and rolling sources use the UTC day plus the topic when applicable. Failed attempts and empty dated editions can be retried.
 
-To collect a public Scout source into the hosted D1 database, use the authenticated Wrangler session from the repository root:
-
-```sh
-yarn workspace @boldcap/ingestion scout-run hacker-news --d1 --remote
-```
-
-Omit `--remote` for a local Wrangler D1 database. Apply the shared migrations to that local database with `yarn workspace founder-review wrangler d1 migrations apply RADAR --local --config wrangler.app.jsonc`. Pass the same absolute `--persist-to` path to both commands to use a scratch database. A completed D1 run returns **Already ingested** before contacting the source. The import saves the run and evidence together, and the hosted People and Signals pages read the imported records.
-
 For discovery only, run the source in `@boldcap/scout` to emit JSON. For manual imports, pass a JSON file or pipe Scout output to `@boldcap/ingestion ingest`. Manual imports upsert exact URLs and do not record completed runs. Pass `--db path` to an ingestion command to select another database.
 
 Ingestion matches GitHub, LinkedIn, and ORCID profile links by their normalized identifiers. It links observations to existing People and creates a Person with status `new` when a recognized identifier has no owner. Each source observation stays with its signal. Name-only observations and profiles whose identifiers point to different People appear in the read-only review queue. Use `review --signal <url>` to inspect the evidence for a particular result.
@@ -67,9 +59,11 @@ yarn check
 
 For fnm, use `fnm use` in place of `nvm use`. The root lockfile covers the active packages. Local workspace dependencies use `workspace:*`. `yarn check` runs type checking and lint.
 
-To preview D1-backed People, profiles, Signals, and Chat locally, run `yarn workspace founder-review build` followed by `yarn workspace founder-review preview:d1`. Open `http://127.0.0.1:3102`. The first D1 read applies the shared schema to a local database under `.local/radar-d1-preview`. Chat saves threads and cited founder reviews there. Paste deck text into D1 Chat. The regular SQLite app supports PDF uploads.
+## Railway deployment
 
-The hosted app serves the read-only D1 routes on `radar.mbajaj.me`. Build with `yarn workspace founder-review build:workers` and deploy with `yarn workspace founder-review deploy:workers`. The Worker binds to `radar-preview`. The hosted routes currently cover People search, profiles, Signals, and Scout settings.
+Deploy from the repository root using the [Dockerfile](Dockerfile). Attach a persistent volume at `/data` so the app keeps `/data/radar.sqlite` across deployments. The server listens on Railway's `PORT` and uses its public domain as the app origin. Set `FOUNDER_REVIEW_URL` if the app should use a different HTTPS origin.
+
+Scout can run on demand from Signals without provider keys. From a shell in the running service, use `yarn workspace @boldcap/ingestion scout-run hacker-news --db /data/radar.sqlite` to run the same ingestion against the hosted database.
 
 ## Person enrichment
 

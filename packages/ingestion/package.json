@@ -13,8 +13,7 @@
     "./founder-reviews": "./src/founder-reviews.ts",
     "./signals": "./src/signals.ts",
     "./scout-ingestion": "./src/scout-ingestion.ts",
-    "./scout-run": "./src/scout-run.ts",
-    "./d1-research": "./src/d1-research.ts"
+    "./scout-run": "./src/scout-run.ts"
   },
   "scripts": {
     "ingest": "node src/cli.ts ingest",
@@ -35,7 +34,6 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20260730.1",
     "@types/node": "26.6.6",
     "typescript": "5.9.3"
   }

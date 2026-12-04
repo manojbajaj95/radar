@@ -10,8 +10,6 @@ import { PersonProfileDetails, PersonStatusBadge, personStatusLabels } from "@/c
 import { RadarShell } from "@/components/radar-shell";
 import { buttonVariants } from "@/components/ui/button";
 import { peopleDateOptions, peopleHref, type PeopleDateFilter } from "@/lib/people-filters";
-import { readD1PeoplePage } from "@/lib/server/d1-browse";
-import { radarD1 } from "@/lib/server/radar-d1";
 import { assertLocalRadarPage, radarDatabasePath } from "@/lib/server/radar-database";
 import { cn } from "@/lib/utils";
 
@@ -52,11 +50,8 @@ export default async function People({ searchParams }: PageProps<"/people">) {
   const date = peopleDateOptions.find(({ value }) => value === filters.date)?.value ?? "all";
   const dateRange = peopleDateRange(date, new Date());
   const personId = typeof filters.person === "string" ? filters.person : undefined;
-  const db = await radarD1();
   const pageNumber = Number.isSafeInteger(requestedPage) ? requestedPage : 1;
-  const { databaseAvailable, items, page, pageCount, profile, total } = db
-    ? await readD1PeoplePage(db, pageNumber, pageSize, personId, status, dateRange)
-    : readPeoplePage(radarDatabasePath(), pageNumber, pageSize, personId, status, dateRange);
+  const { databaseAvailable, items, page, pageCount, profile, total } = readPeoplePage(radarDatabasePath(), pageNumber, pageSize, personId, status, dateRange);
   const first = (page - 1) * pageSize + 1;
   const count = new Intl.NumberFormat("en");
 

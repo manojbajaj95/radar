@@ -162,7 +162,7 @@ export function PersonProfileDetails({ profile, inChat = false }: { profile: Per
           <span>Added <ProfileDate value={profile.createdAt} /></span>
           {profile.updatedAt !== profile.createdAt && <span>Updated <ProfileDate value={profile.updatedAt} /></span>}
         </div>
-        {!inChat && process.env.RADAR_HOSTED_READ_ONLY !== "true" && (
+        {!inChat && (
           <Link href={`/chat?person=${encodeURIComponent(profile.id)}`} className={buttonVariants({ size: "lg", className: "min-h-11" })}>
             Research this person
           </Link>
