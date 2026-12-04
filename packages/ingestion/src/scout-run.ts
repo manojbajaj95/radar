@@ -66,7 +66,7 @@ export async function collectScoutRun(run: ReturnType<typeof resolveRun>, cwd: s
         HOME: process.env.HOME,
         COREPACK_HOME: process.env.COREPACK_HOME,
         NODE_EXTRA_CA_CERTS: process.env.NODE_EXTRA_CA_CERTS,
-        GITHUB_TOKEN: source.id === "github-prs" ? process.env.GITHUB_TOKEN : undefined,
+        GITHUB_TOKEN: source.id === "github-prs" || source.id === "trendshift" ? process.env.GITHUB_TOKEN : undefined,
         YARN_ENABLE_COLORS: "0",
       },
     }));

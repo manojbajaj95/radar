@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type { SignalWithPeople } from '@boldcap/domain/signal';
 import { accountPerson } from '@boldcap/scout/result';
+import { githubHeaders, githubPeople } from './github-people.ts';
+import { inBatches } from './public-metadata.ts';
 
 const repositories = [
   'pytorch/pytorch',
@@ -44,11 +46,7 @@ export async function collectGitHubPullRequests(token?: string): Promise<SignalW
   const now = Date.now();
   const observedAt = new Date(now).toISOString();
   const cutoff = now - dayMilliseconds;
-  const headers = new Headers({
-    Accept: 'application/vnd.github+json',
-    'X-GitHub-Api-Version': '2026-03-10',
-  });
-  if (token?.trim()) headers.set('Authorization', `Bearer ${token.trim()}`);
+  const headers = githubHeaders(token);
 
   const signals = new Map<string, SignalWithPeople>();
   for (const repository of repositories) {
@@ -80,5 +78,12 @@ export async function collectGitHubPullRequests(token?: string): Promise<SignalW
       if (!/;\s*rel="next"/.test(links) || pullRequests.data.some((pull) => Date.parse(pull.created_at) < cutoff)) break;
     }
   }
-  return [...signals.values()].sort((left, right) => (right.signal.occurredAt ?? '').localeCompare(left.signal.occurredAt ?? ''));
+  const results = [...signals.values()];
+  const profile = githubPeople(headers);
+  const profileDeadline = Date.now() + 30_000;
+  await inBatches(results, 8, async (result) => {
+    if (Date.now() >= profileDeadline) return;
+    result.people = [await profile(result.people[0].name, result.signal.url)];
+  });
+  return results.sort((left, right) => (right.signal.occurredAt ?? '').localeCompare(left.signal.occurredAt ?? ''));
 }

@@ -2,6 +2,7 @@ import { MessageSquare, Radar, Settings, UsersRound } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { FeedbackDialog } from "@/components/feedback-dialog";
 import { RadarSearch } from "@/components/radar-search";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -40,6 +41,7 @@ export function RadarShell({ active, children, viewport = false }: {
               {label}
             </Link>
           ))}
+          <FeedbackDialog />
         </nav>
       </aside>
       <main id="radar-main" tabIndex={-1} className={cn("min-w-0", viewport && "min-h-0 flex-1")}>

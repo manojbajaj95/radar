@@ -27,6 +27,7 @@ function readAttachment(file: File): Promise<string> {
 const activityLabels: Record<ResearchActivity["tool"], string> = {
   crm_search_person: "Radar People lookup",
   web_search: "Web search",
+  get_linkedin_profile: "LinkedIn profile lookup",
   exa_enrich_person: "Exa enrichment",
   crm_save_person: "Save Person",
   crm_save_founder_review: "Save founder brief",
@@ -55,11 +56,12 @@ function ResearchActivityDetails({ steps, busy }: { steps: ResearchActivity[]; b
   );
 }
 
-export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "", person, reviewProfiles }: {
+export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "", allowPdf = true, person, reviewProfiles }: {
   threadId: string;
   recent: { id: string; title: string }[];
   initialMessages: FounderChatMessage[];
   initialDraft?: string;
+  allowPdf?: boolean;
   person?: { id: string; name: string };
   reviewProfiles: Record<string, ReactNode>;
 }) {
@@ -211,7 +213,7 @@ export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "
           className="resize-none border-0 shadow-none"
         />
         <div className="mt-2 flex items-center gap-2">
-          {!hasReview && (
+          {allowPdf && !hasReview && (
             <>
               <input ref={picker} type="file" accept=".pdf,application/pdf" className="hidden" onChange={(event) => {
                 const chosen = event.target.files?.[0];

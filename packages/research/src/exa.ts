@@ -131,3 +131,43 @@ async function searchPerson(query: string, instructions: string[], outputFields:
   const exaIdentityStatus = status === "matched" && !supported ? "unresolved" : status;
   return { exaIdentityStatus, findings };
 }
+
+const webResultSchema = z.object({
+  title: z.string().nullish(),
+  url: z.string(),
+  highlights: z.array(z.string()).nullish(),
+  summary: z.string().nullish(),
+  text: z.string().nullish(),
+});
+const webResponseSchema = z.object({ results: z.array(webResultSchema) });
+
+export async function searchExaWeb(input: { queries: string[]; objective: string }, apiKey: string, signal?: AbortSignal) {
+  const queries = [...new Set(input.queries.map((query) => query.trim()).filter(Boolean))].slice(0, 3);
+  const query = queries.join("; ").slice(0, 2000);
+  if (!query) return [];
+  const response = await fetch("https://api.exa.ai/search", {
+    method: "POST",
+    headers: { "x-api-key": apiKey, "content-type": "application/json" },
+    redirect: "error",
+    signal: AbortSignal.any([AbortSignal.timeout(25_000), ...(signal ? [signal] : [])]),
+    body: JSON.stringify({
+      query,
+      type: "auto",
+      numResults: 6,
+      outputSchema: null,
+      objective: input.objective.trim().slice(0, 2000) || undefined,
+      contents: { highlights: true },
+    }),
+  });
+  if (!response.ok) {
+    const error = new Error(`Exa Search returned HTTP ${response.status}.`);
+    Object.assign(error, { status: response.status });
+    throw error;
+  }
+  const parsed = webResponseSchema.safeParse(await response.json());
+  if (!parsed.success) throw new Error("Exa Search returned an unexpected result.");
+  return parsed.data.results.flatMap(({ title, url, highlights, summary, text }) => {
+    const excerpt = (highlights?.join(" ") || summary || text || "").trim().slice(0, 1800);
+    return excerpt ? [{ url, title: (title?.trim() || url).slice(0, 180), excerpt }] : [];
+  }).slice(0, 6);
+}

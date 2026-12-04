@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { parseFragment } from 'parse5';
+import { attribute, elements, textContent } from './html.ts';
+import { addPublicProfile, inBatches, publicResponse } from './public-metadata.ts';
 import type { SignalWithPeople } from '@boldcap/domain/signal';
 import { hackerNewsCandidateSchema, hackerNewsLinks, type HackerNewsCandidate } from '@boldcap/scout/hacker-news-candidate';
 import { accountPerson } from '@boldcap/scout/result';
@@ -83,13 +86,44 @@ function storyResult(story: StorySignal, observedAt: string): SignalWithPeople {
   };
 }
 
+async function addSubmitterProfiles(results: SignalWithPeople[], signal?: AbortSignal) {
+  const byAuthor = new Map<string, SignalWithPeople['people']>();
+  for (const { people } of results) {
+    const [person] = people;
+    const observations = byAuthor.get(person.name) ?? [];
+    if (!observations.length) byAuthor.set(person.name, observations);
+    observations.push(person);
+  }
+  await inBatches([...byAuthor], 12, async ([author, observations]) => {
+    const record = `https://hacker-news.firebaseio.com/v0/user/${encodeURIComponent(author)}.json`;
+    const response = await publicResponse(record, signal);
+    const user = z.object({ id: z.string(), about: z.string().optional() }).safeParse(await response?.json().catch(() => undefined));
+    if (!user.success || user.data.id !== author || !user.data.about) return;
+    const about = parseFragment(user.data.about);
+    const links = new Set<string>();
+    for (const element of elements(about)) {
+      if (element.tagName !== 'a') continue;
+      const href = attribute(element, 'href');
+      if (href) links.add(href);
+    }
+    const fields = textContent(about).matchAll(/(?:^|\s)(?:GitHub|LinkedIn|ORCID|Twitter|Hugging Face):\s*(https?:\/\/[^\s<>"']+)/gi);
+    for (const [, href] of fields) links.add(href.replace(/[.,;]$/, ''));
+    for (const person of observations) {
+      const profile = person.links?.[0]?.url;
+      if (profile) for (const href of links) addPublicProfile(person, href, profile);
+    }
+  });
+  return results;
+}
+
 export async function collectDailyHackerNews(): Promise<SignalWithPeople[]> {
   const now = Math.floor(Date.now() / 1000);
   const [launches, showcases] = await Promise.all([collect('Launch HN', now, true), collect('Show HN', now, true)]);
   const unique = new Map([...launches, ...showcases].map((story) => [story.storyId, story]));
   const observedAt = new Date().toISOString();
-  return [...unique.values()].sort((left, right) => right.postedAt.localeCompare(left.postedAt))
+  const results = [...unique.values()].sort((left, right) => right.postedAt.localeCompare(left.postedAt))
     .map((story) => storyResult(story, observedAt));
+  return addSubmitterProfiles(results);
 }
 
 export async function collectHackerNews(signal?: AbortSignal): Promise<SignalWithPeople[]> {
@@ -103,5 +137,5 @@ export async function collectHackerNews(signal?: AbortSignal): Promise<SignalWit
     if (unique.size === 5) break;
   }
   const observedAt = new Date().toISOString();
-  return [...unique.values()].map((story) => storyResult(story, observedAt));
+  return addSubmitterProfiles([...unique.values()].map((story) => storyResult(story, observedAt)), signal);
 }

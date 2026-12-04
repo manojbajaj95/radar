@@ -66,8 +66,10 @@ function comparable(value?: string) {
   return value?.normalize("NFKC").trim().toLowerCase();
 }
 
-function updateEnrichedProfile(db: DatabaseSync, id: string, research: Research, identifiers: PersonLink[], learnedAt: string) {
-  const row = db.prepare("SELECT name, summary, profile_json FROM people WHERE id = ?").get(id)!;
+export function mergeEnrichedProfile(
+  id: string, row: { name: unknown; summary: unknown; profile_json: unknown },
+  research: Research, identifiers: PersonLink[], learnedAt: string,
+) {
   const details = JSON.parse(String(row.profile_json));
   const profile = personRecordSchema.parse({ ...details, id, name: row.name, summary: row.summary || undefined });
   const find = (field: Research["findings"][number]["field"]) => {
@@ -137,10 +139,15 @@ function updateEnrichedProfile(db: DatabaseSync, id: string, research: Research,
       (summary && nextSummary === summary.value ? { learnedAt, evidenceUrls: summary.evidenceUrls } : undefined),
     identityEvidence: profile.identityEvidence ?? (identity ? { description: identity.value, learnedAt, evidenceUrls: identity.evidenceUrls } : undefined),
   });
-  if (nextSummary !== row.summary || !isDeepStrictEqual(details, JSON.parse(nextJson))) {
-    db.prepare("UPDATE people SET summary = ?, profile_json = ?, updated_at = ? WHERE id = ?")
-      .run(nextSummary, nextJson, learnedAt, id);
-  }
+  return nextSummary !== row.summary || !isDeepStrictEqual(details, JSON.parse(nextJson))
+    ? { summary: nextSummary, profileJson: nextJson } : undefined;
+}
+
+function updateEnrichedProfile(db: DatabaseSync, id: string, research: Research, identifiers: PersonLink[], learnedAt: string) {
+  const row = db.prepare("SELECT name, summary, profile_json FROM people WHERE id = ?").get(id)!;
+  const next = mergeEnrichedProfile(id, { name: row.name, summary: row.summary, profile_json: row.profile_json }, research, identifiers, learnedAt);
+  if (next) db.prepare("UPDATE people SET summary = ?, profile_json = ?, updated_at = ? WHERE id = ?")
+    .run(next.summary, next.profileJson, learnedAt, id);
 }
 
 export function saveResearchPerson(path: string, candidate: { name: string; profiles: string[] }, research: Research) {

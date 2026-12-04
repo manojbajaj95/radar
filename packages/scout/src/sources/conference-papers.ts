@@ -4,13 +4,16 @@ import {
   openReviewForumIdSchema, type ConferencePaperCandidate, type ConferenceSource, type virtualConferenceSourceSchema,
 } from '@boldcap/scout/conference-paper-candidate';
 import { paperResult } from '@boldcap/scout/result';
+import { addPinnedConferenceIdentities, conferenceOrcidYear } from '../conference-orcid-identities.ts';
+import { addOpenReviewVenueAuthors } from './openreview-authors.ts';
+import { attachVirtualCatalogAuthors, catalogAuthor } from './virtual-catalog-authors.ts';
 import { collectProceedings } from './proceedings.ts';
 
 const catalogSchema = z.object({ results: z.array(z.unknown()) });
 const entrySchema = z.object({
   id: z.number().int().positive(),
   name: z.string(),
-  authors: z.array(z.object({ fullname: z.string(), id: z.unknown().optional(), url: z.unknown().optional() })),
+  authors: z.array(catalogAuthor),
   sourceurl: z.string(),
   visible: z.literal(true),
   decision: z.string().regex(/^Accept(?:\s*\(|$)/i),
@@ -23,7 +26,24 @@ export async function collectConferencePapers(source: ConferenceSource, yearInpu
   if (source !== 'icml' && source !== 'neurips' && source !== 'iclr') return collectProceedings(source, year, signal);
   const entries = await collectVirtualConferencePapers(source, year, signal);
   const observedAt = new Date().toISOString();
-  return entries.map(({ paper }) => paperResult(paper, observedAt));
+  const catalog = virtualConferenceCatalogUrl(source, year);
+  const results = entries.map(({ paper, authors }) => {
+    const result = paperResult(paper, observedAt);
+    attachVirtualCatalogAuthors(result, authors, [`${source}.cc`], catalog);
+    return result;
+  });
+  if (year === conferenceOrcidYear && (source === 'iclr' || source === 'icml')) {
+    try {
+      await addPinnedConferenceIdentities(source, results, signal);
+    } catch {
+      signal?.throwIfAborted();
+      await addOpenReviewVenueAuthors(results, `${source.toUpperCase()}.cc/${year}/Conference`, signal);
+    }
+  } else {
+    const venue = source === 'neurips' ? 'NeurIPS' : source.toUpperCase();
+    await addOpenReviewVenueAuthors(results, `${venue}.cc/${year}/Conference`, signal);
+  }
+  return results;
 }
 
 type VirtualConferenceSource = z.infer<typeof virtualConferenceSourceSchema>;
@@ -36,7 +56,7 @@ export function virtualConferenceCatalogUrl(source: VirtualConferenceSource, yea
 export async function collectVirtualConferencePapers(source: VirtualConferenceSource, year: string, signal?: AbortSignal) {
   const label = conferenceLabel({ source, year });
   const url = virtualConferenceCatalogUrl(source, year);
-  const timeout = AbortSignal.timeout(60_000);
+  const timeout = AbortSignal.timeout(110_000);
   const response = await fetch(url, { cache: 'no-store', signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
   if (response.status === 404) return [];
   if (!response.ok) throw new Error(`${label} paper catalog returned HTTP ${response.status}.`);

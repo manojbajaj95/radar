@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { personStatusSchema, type Person } from "@boldcap/domain/person";
+import { personStatusSchema, type Person, type PersonStatus } from "@boldcap/domain/person";
 
 import { migrateRadarDatabase, readRadarDatabase } from "./database.ts";
 import { identifierOwnerQuery, identifierOwners, profileIdentifiers } from "./person-identifiers.ts";
@@ -43,7 +43,7 @@ export function saveFounderReview(path: string, review: {
   reviewedAt: string;
   approvedAt: string;
   approvedBy: string;
-} & ({ person: Person; evidenceUrl: string } | { existingPersonOnly: true })) {
+} & ({ person: Person; evidenceUrl: string } | { existingPersonOnly: true; researchStatus?: Exclude<PersonStatus, "new"> })) {
   mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path, { enableForeignKeyConstraints: true, timeout: 5000 });
   try {
@@ -88,6 +88,10 @@ export function saveFounderReview(path: string, review: {
       INSERT INTO founder_reviews (id, person_id, reviewed_at, approved_at, approved_by, profile_json)
       VALUES (?, ?, ?, ?, ?, ?)
     `).run(review.id, review.target.id, review.reviewedAt, review.approvedAt, review.approvedBy, review.profileJson);
+    if ("existingPersonOnly" in review && review.researchStatus) {
+      db.prepare("UPDATE people SET status = ?, updated_at = MAX(updated_at, ?) WHERE id = ?")
+        .run(review.researchStatus, review.approvedAt, review.target.id);
+    }
     db.exec("COMMIT");
     return { id: review.target.id, reviewId: review.id };
   } finally {

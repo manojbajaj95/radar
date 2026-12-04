@@ -14,15 +14,21 @@ Boldcap’s standalone investment intelligence system. The current workflow disc
   - `hacker-news` lists Show HN and Launch HN stories from the past 24 hours, including posts with only a discussion link.
   - `github-prs` lists pull requests opened in the past 24 hours and still open across the 20-repository watchlist. Each result includes the author's GitHub profile and the PR link. Public requests work without credentials. Set `GITHUB_TOKEN` locally if you need a higher API quota.
   - `github-trending` lists first recorded repositories from GitHub’s all-language Daily Trending list, with all eligible contributors listed for each repository. It checks [GitStock daily snapshots](https://gitstock.org/docs/trending) from each repository’s creation date, skips repeats and incomplete history, and filters bot, agent, and unnamed accounts. The result can be empty. Earlier appearances between archive captures may be missed.
-  - `trendshift <topic-slug>` lists the repository cards in the public topic page’s current snapshot. Try `ai-infrastructure` or `llm-inference`.
+  - `trendshift <topic-slug>` lists the repository cards in the public topic page’s current snapshot and up to five GitHub contributor accounts per card. Try `ai-infrastructure` or `llm-inference`.
+
+Scout includes public profile links and publication affiliations in `people` when it can tie them to the source observation. The standard commands include available ORCIDs, OpenReview IDs, verified Hugging Face accounts, conference author records, and GitHub contributor links with evidence URLs. Coverage varies by source and edition. Radar ingestion matches GitHub, LinkedIn, and ORCID identifiers. It keeps other profile links with the observation.
 
 The local Next.js app in [apps/founder-review](apps/founder-review) reads the same SQLite database. Start it from the repository root with `npm run dev`, then open `http://127.0.0.1:3001`. The `/people` directory shows saved people, their status, and linked Scout evidence. `/founders` opens the same directory.
 
 Open `/signals` to browse saved evidence by source and the UTC date Radar first saw it. Run Scout there to collect and ingest a source for the current day or a selected edition, depending on the source. `/settings/scout` lists the available sources and run options.
 
-Open `/chat`, paste a public profile or professional intro or upload a text-based PDF deck, and choose **Research and save**. The agent checks Radar, reuses saved Exa enrichment or enriches the candidate, and verifies corroborated identifiers before writing. The Person profile shows sourced facts about work and education, public profiles, and the latest cited Meet, Watch, or Pass brief. Older briefs stay in review history. If identity is unclear the agent asks a follow-up in Chat. You can also start from **Research this person** on a saved profile or a research link in Signals. The flow uses `OPENAI_API_KEY` and uses `EXA_API_KEY` when it needs new enrichment.
+Open `/chat`, paste a public profile or professional intro or upload a text-based PDF deck, and choose **Research and save**. The agent checks Radar, reuses saved Exa enrichment or enriches the candidate, and verifies corroborated identifiers before writing. The Person profile shows sourced facts about work and education, public profiles, and the latest cited Meet, Watch, or Pass brief. Older briefs stay in review history. If identity is unclear the agent asks a follow-up in Chat. You can also start from **Research this person** on a saved profile or a research link in Signals.
+
+Set `OPENROUTER_KEY` or `OPENROUTER_API_KEY` for Chat. The default model is `google/gemini-4-neon`. Set `FOUNDER_REVIEW_MODEL` to use another OpenRouter model. Public web search uses Exa and `EXA_API_KEY` by default. To use Parallel for web search, set `RADAR_SEARCH_PROVIDER=parallel` and `PARALLEL_API_KEY`. New person enrichment uses Exa and still requires `EXA_API_KEY`.
 
 Radar's MCP tools are available at `/api/mcp` over Streamable HTTP when `RADAR_MCP_TOKEN` is set in server configuration. Send it as a bearer token. Use `crm_search_person` to look for a matching Person and saved Exa findings. If needed, `exa_enrich_person` takes public identity clues and returns a receipt for `crm_save_person`. Saving checks the corroborated identifiers against Radar again and returns conflicts for review. `web_search` returns evidence, citation IDs, and a signed receipt. Pass those receipts with the cited brief, confirmed Person ID, and a stable review UUID to `crm_save_founder_review`. A retry with the same UUID returns the saved review.
+
+Set `HARVEST_API_KEY` in server configuration to enable LinkedIn lookups in Chat. The `get_linkedin_profile` MCP tool takes a public LinkedIn `/in/` profile URL and returns professional details, a source ID, and an evidence receipt for `crm_save_founder_review`.
 
 ## Local Scout ingestion
 
@@ -61,7 +67,7 @@ yarn check
 
 For fnm, use `fnm use` in place of `nvm use`. The root lockfile covers the active packages. Local workspace dependencies use `workspace:*`. `yarn check` runs type checking and lint.
 
-To preview D1-backed People, profiles, and Signals locally, run `yarn workspace founder-review build` followed by `yarn workspace founder-review preview:d1`. Open `http://127.0.0.1:3102`. The first D1 read applies the shared schema to a local database under `.local/radar-d1-preview`. SQLite-backed routes use a separate file in that directory.
+To preview D1-backed People, profiles, Signals, and Chat locally, run `yarn workspace founder-review build` followed by `yarn workspace founder-review preview:d1`. Open `http://127.0.0.1:3102`. The first D1 read applies the shared schema to a local database under `.local/radar-d1-preview`. Chat saves threads and cited founder reviews there. Paste deck text into D1 Chat. The regular SQLite app supports PDF uploads.
 
 The hosted app serves the read-only D1 routes on `radar.mbajaj.me`. Build with `yarn workspace founder-review build:workers` and deploy with `yarn workspace founder-review deploy:workers`. The Worker binds to `radar-preview`. The hosted routes currently cover People search, profiles, Signals, and Scout settings.
 

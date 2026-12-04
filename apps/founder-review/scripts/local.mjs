@@ -23,7 +23,9 @@ if (mode === "scout-import") {
     : undefined;
   const nextMode = previewDirectory ? "start" : mode;
   if (nextMode !== "dev" && nextMode !== "start") throw new Error("Choose dev, start, preview:d1, or scout-import.");
-  const port = Number(process.env.FOUNDER_REVIEW_PORT ?? (previewDirectory ? 3102 : 3001));
+  const production = mode === "start";
+  const hostname = (production && process.env.FOUNDER_REVIEW_HOST) || "127.0.0.1";
+  const port = Number(process.env.FOUNDER_REVIEW_PORT ?? (production ? process.env.PORT : undefined) ?? (previewDirectory ? 3102 : 3001));
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("Set a valid FOUNDER_REVIEW_PORT.");
   const localOrigin = `http://127.0.0.1:${port}`;
   const publicUrl = new URL(process.env.FOUNDER_REVIEW_URL?.trim() || localOrigin);
@@ -32,7 +34,7 @@ if (mode === "scout-import") {
     throw new Error("FOUNDER_REVIEW_URL must be an HTTPS origin or the local listening origin.");
   }
 
-  const child = spawn(process.execPath, [require.resolve("next/dist/bin/next"), nextMode, "--hostname", "127.0.0.1", "--port", String(port)], {
+  const child = spawn(process.execPath, [require.resolve("next/dist/bin/next"), nextMode, "--hostname", hostname, "--port", String(port)], {
     stdio: "inherit",
     env: {
       ...process.env,

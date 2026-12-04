@@ -2,13 +2,14 @@ import { z } from 'zod';
 import type { SignalWithPeople } from '@boldcap/domain/signal';
 import { githubOrigin, githubTrendingCandidateSchema, trendingArchiveUrl, trendingUrl } from '@boldcap/scout/github-trending-candidate';
 import { accountPerson } from '@boldcap/scout/result';
+import { addProfile, addPublicProfile } from './public-metadata.ts';
 
 const archiveApi = 'https://gitstock.org/api/v1/github/trending';
 const githubApi = 'https://api.github.com';
 const coverageSchema = z.object({ periods: z.array(z.object({ period: z.string(), earliest_date: z.string() })) });
 const snapshotSchema = z.object({ date: z.iso.date(), items: z.array(z.object({ owner: z.string(), repo: z.string() })) });
 const repositorySchema = z.object({ full_name: z.string(), created_at: z.iso.datetime() });
-const userSchema = z.object({ type: z.string(), name: z.string().nullable(), bio: z.string().nullable() });
+const userSchema = z.object({ type: z.string(), name: z.string().nullable(), bio: z.string().nullable(), blog: z.string().nullish(), twitter_username: z.string().nullish() });
 const automationLogins = /(?:^|-)bot$|^(?:dependabot|github-actions|copilot|cursoragent)$/i;
 const automationName = /\b(?:cursor agent|github copilot|(?:coding|ai) agent|bot)\b/i;
 const automationBio = /^(?:(?:i am|i'm|this is)\s+)?(?:(?:a|an|the)\s+)?(?:ai coding agent|bot account|automated account|service account)\b/i;
@@ -100,21 +101,24 @@ export async function collectGitHubTrending(signal?: AbortSignal, limit = 5): Pr
   const observedAt = new Date().toISOString();
   const repositories = await firstRecordedRepositories(trendingRepositories(html, observedAt), observedAt.slice(0, 10), signal);
   const results = new Map<string, SignalWithPeople>();
-  const namesByLogin = new Map<string, string | null>();
+  const users = new Map<string, z.infer<typeof userSchema> | null>();
   for (const { repository, developers, starsToday, createdOn } of repositories) {
     const url = `${githubOrigin}/${repository.toLowerCase()}`;
     if (results.has(url)) continue;
     const people: SignalWithPeople['people'] = [];
     for (const login of developers) {
-      let name = namesByLogin.get(login);
-      if (name === undefined) {
-        const user = await getJson(`${githubApi}/users/${login}`, userSchema, signal);
-        const displayName = user?.name?.trim();
-        name = user?.type === 'User' && displayName && !automationName.test(displayName) && !automationBio.test(user.bio?.trim() ?? '')
-          ? displayName : null;
-        namesByLogin.set(login, name);
+      if (!users.has(login)) users.set(login, await getJson(`${githubApi}/users/${login}`, userSchema, signal));
+      const user = users.get(login);
+      const name = user?.name?.trim();
+      if (user?.type !== 'User' || !name || automationName.test(name) || automationBio.test(user.bio?.trim() ?? '')) continue;
+      const profileUrl = `${githubOrigin}/${login}`;
+      const person = accountPerson(profileUrl, name, 'github', trendingUrl);
+      if (name !== login) person.aliases = [login];
+      if (user.blog) addPublicProfile(person, user.blog, profileUrl);
+      if (user.twitter_username && /^[a-z\d_]{1,15}$/i.test(user.twitter_username)) {
+        addProfile(person, 'x', `https://x.com/${user.twitter_username}`, profileUrl);
       }
-      if (name) people.push(accountPerson(`${githubOrigin}/${login}`, name, 'github', trendingUrl));
+      people.push(person);
     }
     if (people.length) results.set(url, {
       signal: { url, source: 'github-trending', title: repository, observedAt,

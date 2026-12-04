@@ -1,0 +1,13 @@
+.git
+**/.env
+**/.env.*
+**/*.key
+**/*.pem
+**/.local
+**/.next
+**/.vinext
+**/.wrangler
+**/dist
+**/node_modules
+**/*.tsbuildinfo
+.yarn

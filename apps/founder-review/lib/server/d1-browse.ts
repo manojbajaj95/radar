@@ -1,47 +1,36 @@
 import type { D1Database } from "@cloudflare/workers-types";
+import type { PersonStatus } from "@boldcap/domain/person";
 import {
-  peoplePageQuery, personListItem, personProfileFromRows, profileIdentifiers, profileReviews, profileSignals,
+  peopleListQueries, personListItem, personProfileFromRows, profileIdentifiers, profileReviews, profileSignals, type PeopleDateRange,
 } from "@boldcap/ingestion/people";
 import {
   signalCountQuery, signalFilterBindings, signalListItem, signalPageQuery, signalSourcesQuery, type SignalFilters,
 } from "@boldcap/ingestion/signals";
-import { exaPersonResearchSchema } from "@boldcap/research/exa";
+import { d1EnrichmentFromRows, d1EnrichmentStatement } from "@boldcap/ingestion/d1-research";
 
-async function readD1Profile(db: D1Database, id: string) {
+export async function readD1Profile(db: D1Database, id: string, reviewId?: string) {
   const [people, identifiers, signals, reviews, enrichments] = await db.batch<Record<string, unknown>>([
     db.prepare("SELECT * FROM people WHERE id = ?").bind(id),
     db.prepare(profileIdentifiers).bind(id),
     db.prepare(profileSignals).bind(id),
-    db.prepare(profileReviews(false)).bind(id),
-    db.prepare(`
-      SELECT result_json FROM (
-        SELECT result_json, 1 AS priority, '' AS researched_at
-        FROM person_exa_enrichments WHERE person_id = ?1 AND status = 'completed'
-        UNION ALL
-        SELECT result_json, 2 AS priority, '' AS researched_at
-        FROM scout_exa_jobs WHERE job_key = ?2 AND status = 'completed'
-        UNION ALL
-        SELECT result_json, 3 AS priority, researched_at
-        FROM scout_author_enrichments WHERE person_id = ?1 AND approved_profile_url IS NOT NULL
-          AND json_extract(result_json, '$.exaIdentityStatus') = 'matched'
-        ORDER BY priority, researched_at DESC LIMIT 3
-      )
-    `).bind(id, JSON.stringify(["person", id])),
+    db.prepare(profileReviews(Boolean(reviewId))).bind(...(reviewId ? [id, reviewId] : [id])),
+    d1EnrichmentStatement(db, id),
   ]);
   const [person] = people.results;
   if (!person) return null;
-  const data = enrichments.results.flatMap(({ result_json }) =>
-    typeof result_json === "string" ? exaPersonResearchSchema.safeParse(JSON.parse(result_json)).data ?? [] : [],
-  ).find(({ exaIdentityStatus }) => exaIdentityStatus === "matched");
+  const data = d1EnrichmentFromRows(enrichments.results);
   return personProfileFromRows(person, identifiers.results, signals.results, reviews.results, data?.findings);
 }
 
-export async function readD1PeoplePage(db: D1Database, requestedPage: number, pageSize: number, personId?: string) {
-  const total = Number(await db.prepare("SELECT COUNT(*) AS total FROM people").first<number>("total"));
+export async function readD1PeoplePage(
+  db: D1Database, requestedPage: number, pageSize: number, personId?: string, status?: PersonStatus, dateRange?: PeopleDateRange,
+) {
+  const { bindings, countQuery, pageQuery } = peopleListQueries(status, dateRange);
+  const total = Number(await db.prepare(countQuery).bind(...bindings).first<number>("total"));
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const page = Math.min(requestedPage, pageCount);
   const [items, profile] = await Promise.all([
-    db.prepare(peoplePageQuery).bind(pageSize, (page - 1) * pageSize).all(),
+    db.prepare(pageQuery).bind(...bindings, pageSize, (page - 1) * pageSize).all(),
     personId ? readD1Profile(db, personId) : null,
   ]);
   return { databaseAvailable: true, total, pageCount, page, items: items.results.map(personListItem), profile };

@@ -1,8 +1,11 @@
+import { z } from 'zod';
+import { githubHeaders, githubPeople } from './github-people.ts';
+import { inBatches, publicResponse } from './public-metadata.ts';
 import type { SignalWithPeople } from '@boldcap/domain/signal';
 import { githubOrigin } from '@boldcap/scout/github-trending-candidate';
 import { trendshiftCandidateSchema, trendshiftRepositoryUrl, trendshiftTopicSchema, trendshiftTopicUrl } from '@boldcap/scout/trendshift-candidate';
 
-export async function collectTrendshift(topicInput: string, signal?: AbortSignal, limit = 5): Promise<SignalWithPeople[]> {
+export async function collectTrendshift(topicInput: string, signal?: AbortSignal, limit = 5, token?: string): Promise<SignalWithPeople[]> {
   const topic = trendshiftTopicSchema.parse(topicInput);
   const topicUrl = trendshiftTopicUrl(topic);
   const timeout = AbortSignal.timeout(10_000);
@@ -32,5 +35,19 @@ export async function collectTrendshift(topicInput: string, signal?: AbortSignal
     if (candidates.size >= limit) break;
   }
   if (!candidates.size && /Load more repositories/i.test(main)) throw new Error('Could not read the Trendshift topic cards.');
-  return [...candidates.values()];
+  const results = [...candidates.values()];
+  const headers = githubHeaders(token);
+  const profile = githubPeople(headers, signal);
+  const contributorsSchema = z.array(z.object({ login: z.string().regex(/^[a-z\d-]+$/i), type: z.string() }));
+  await inBatches(results, 4, async (result) => {
+    const repository = result.signal.extra.repository;
+    const url = `https://api.github.com/repos/${repository}/contributors?per_page=5`;
+    const response = await publicResponse(url, signal, headers);
+    const contributors = contributorsSchema.safeParse(await response?.json().catch(() => undefined));
+    if (!contributors.success) return;
+    result.people = await Promise.all(contributors.data
+      .filter(({ login, type }) => type === 'User' && !/(?:^|-)bot$/i.test(login))
+      .map(({ login }) => profile(login, url)));
+  });
+  return results;
 }

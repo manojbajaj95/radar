@@ -9,11 +9,12 @@ import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Assessment } from "@/components/assessment";
-import { ResearchBrief } from "@/components/research-brief";
+import { ProfileCitations, profileCitationNumbers, sourceUrls } from "@/components/profile-citations";
+import { ResearchBrief, researchBriefSourceIds } from "@/components/research-brief";
 import { profileLogoPaths } from "@/lib/profile-logo-paths";
 import { actionLabels, founderProfileSchema, type Source } from "@/lib/review";
 
-const statusLabels: Record<PersonStatus, string> = { new: "New", watch: "Watch", meet: "Meet", pass: "Pass" };
+export const personStatusLabels: Record<PersonStatus, string> = { new: "New", watch: "Watch", meet: "Meet", pass: "Pass" };
 const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
 const profileLabels: Record<PersonLink["kind"], string> = {
   github: "GitHub", linkedin: "LinkedIn", orcid: "ORCID", x: "X",
@@ -55,7 +56,7 @@ function ProfileDate({ value }: { value: string }) {
 }
 
 export function PersonStatusBadge({ status }: { status: PersonStatus }) {
-  return <Badge variant={status === "meet" ? "default" : "outline"}>{statusLabels[status]}</Badge>;
+  return <Badge variant={status === "meet" ? "default" : "outline"}>{personStatusLabels[status]}</Badge>;
 }
 
 function publicLinks(profile: PersonProfile) {
@@ -73,9 +74,10 @@ function publicLinks(profile: PersonProfile) {
   return [...links.values()];
 }
 
-function PersonEvidences({ profile, reviews }: {
+function PersonEvidences({ profile, reviews, citationNumbers }: {
   profile: PersonProfile;
   reviews: { sources: Source[]; label: string }[];
+  citationNumbers: ReadonlyMap<string, number>;
 }) {
   const evidence = new Map<string, {
     url?: string; label?: string; signal?: PersonProfile["signals"][number]; contexts: Set<string>; excerpts: Set<string>;
@@ -118,7 +120,8 @@ function PersonEvidences({ profile, reviews }: {
       <ul className="divide-y divide-border border-t border-border px-4">
         {[...evidence].map(([key, { url, label, excerpts, signal, contexts }]) => (
           <li key={key} className="break-words py-3 text-sm">
-            {url ? <ProfileLink href={url}>{label || url}</ProfileLink> : <p className="font-medium">{label || "Source"}</p>}
+            {url ? <ProfileLink href={url}>{citationNumbers.has(url) && `[${citationNumbers.get(url)}] `}{label || url}</ProfileLink>
+              : <p className="font-medium">{label || "Source"}</p>}
             <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
               <span>{[...contexts].join(" · ")}</span>
               {signal?.occurredAt && <span>Signal date <ProfileDate value={signal.occurredAt} /></span>}
@@ -141,6 +144,16 @@ export function PersonProfileDetails({ profile, inChat = false }: { profile: Per
     const parsed = founderProfileSchema.safeParse(JSON.parse(review.profileJson));
     return parsed.success ? [{ ...review, profile: parsed.data }] : [];
   });
+  const citationNumbers = profileCitationNumbers(inChat ? [] : [
+    ...(profile.summaryEvidence?.evidenceUrls ?? []),
+    ...profile.companyAffiliations.flatMap(({ evidenceUrls }) => evidenceUrls),
+    ...profile.education.flatMap(({ evidenceUrls }) => evidenceUrls),
+    ...(currentBrief ? sourceUrls(currentBrief.sources, researchBriefSourceIds(currentBrief)) : []),
+    ...reviews.flatMap(({ profile: review }) =>
+      sourceUrls(review.sources, review.researchBrief ? researchBriefSourceIds(review.researchBrief) : review.sources.map(({ id }) => id))),
+  ]);
+  const cite = (urls: string[]) => <ProfileCitations urls={urls} numbers={citationNumbers} />;
+  const citeReview = (sources: Source[]) => inChat ? undefined : (ids: string[]) => cite(sourceUrls(sources, ids));
   return (
     <>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
@@ -179,7 +192,9 @@ export function PersonProfileDetails({ profile, inChat = false }: { profile: Per
       {profile.summary && (
         <section className="mt-5">
           <h3 className="text-sm font-medium text-muted-foreground">About</h3>
-          <p className="mt-1 max-w-prose leading-relaxed break-words whitespace-pre-wrap">{profile.summary}</p>
+          <p className="mt-1 max-w-prose leading-relaxed break-words whitespace-pre-wrap">
+            {profile.summary}{cite(profile.summaryEvidence?.evidenceUrls ?? [])}
+          </p>
         </section>
       )}
 
@@ -191,7 +206,7 @@ export function PersonProfileDetails({ profile, inChat = false }: { profile: Per
               <ul className="mt-2 space-y-3 text-sm">
                 {profile.companyAffiliations.map((affiliation, index) => (
                   <li key={`${affiliation.companyId ?? affiliation.organizationName}-${index}`} className="break-words">
-                    <p className="font-medium">{affiliation.title ?? affiliation.organizationName ?? "Affiliation"}</p>
+                    <p className="font-medium">{affiliation.title ?? affiliation.organizationName ?? "Affiliation"}{cite(affiliation.evidenceUrls)}</p>
                     <p className="text-muted-foreground">
                       {[
                         affiliation.title ? affiliation.organizationName : undefined,
@@ -211,7 +226,7 @@ export function PersonProfileDetails({ profile, inChat = false }: { profile: Per
               <ul className="mt-2 space-y-3 text-sm">
                 {profile.education.map((education, index) => (
                   <li key={`${education.institution}-${index}`} className="break-words">
-                    <p className="font-medium">{education.institution}</p>
+                    <p className="font-medium">{education.institution}{cite(education.evidenceUrls)}</p>
                     <p className="text-muted-foreground">
                       {[education.degree, education.fieldOfStudy, [education.startYear, education.endYear].filter(Boolean).join("–"),
                         education.status !== "unknown" ? formatLabel(education.status) : undefined].filter(Boolean).join(" · ")}
@@ -230,7 +245,7 @@ export function PersonProfileDetails({ profile, inChat = false }: { profile: Per
             <p className="mb-2 text-xs text-muted-foreground">
               Research brief · Reviewed <ProfileDate value={currentBrief.reviewedAt} /> · Saved <ProfileDate value={currentBrief.savedAt} /> · {currentBrief.approvedBy}
             </p>
-            <ResearchBrief brief={currentBrief} />
+            <ResearchBrief brief={currentBrief} renderCitations={citeReview(currentBrief.sources)} />
           </section>
         )}
         {profile.notes && (
@@ -252,15 +267,15 @@ export function PersonProfileDetails({ profile, inChat = false }: { profile: Per
                     </summary>
                     <p className="mb-2 text-xs text-muted-foreground">Reviewed <ProfileDate value={review.reviewedAt} /> · {review.approvedBy}</p>
                     {review.profile.researchBrief
-                      ? <ResearchBrief brief={review.profile.researchBrief} />
-                      : <Assessment result={review.profile} />}
+                      ? <ResearchBrief brief={review.profile.researchBrief} renderCitations={citeReview(review.profile.sources)} />
+                      : <Assessment result={review.profile} renderCitations={citeReview(review.profile.sources)} />}
                   </details>
                 </li>
               ))}
             </ul>
           </section>
         )}
-        <PersonEvidences profile={profile} reviews={[
+        <PersonEvidences profile={profile} citationNumbers={citationNumbers} reviews={[
           ...(currentBrief ? [{ sources: currentBrief.sources, label: briefLabel }] : []),
           ...reviews.map(({ profile, approvedAt }) => ({
             sources: profile.sources, label: `Review · ${dateFormat.format(new Date(approvedAt))}`,

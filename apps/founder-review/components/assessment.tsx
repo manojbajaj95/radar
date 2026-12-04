@@ -2,6 +2,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { actionLabels, type FounderProfile } from "@/lib/review";
 import type { LegacyProfile } from "@/lib/chat";
+import type { ReactNode } from "react";
 
 function references(ids: string[], sourcePrefix?: string) {
   return sourcePrefix ? [...new Set(ids)].map((id) => <a key={id} href={`#${sourcePrefix}-${id}`} className="ml-1 text-xs font-medium text-primary underline underline-offset-2">[{id}]</a>) : null;
@@ -22,32 +23,37 @@ function legacyProfile(result: LegacyProfile): FounderProfile {
   };
 }
 
-function Details({ rows, sourcePrefix }: {
+function Details({ rows, cite }: {
   rows: [string, { value: string; sourceIds: string[] } | undefined][];
-  sourcePrefix?: string;
+  cite: (ids: string[]) => ReactNode;
 }) {
   return (
     <dl className="mt-1 space-y-1">
       {rows.flatMap(([label, entry]) => entry ? [
         <div key={label} className="break-words">
           <dt className="inline font-medium">{label} · </dt>
-          <dd className="inline">{entry.value}{references(entry.sourceIds, sourcePrefix)}</dd>
+          <dd className="inline">{entry.value}{cite(entry.sourceIds)}</dd>
         </div>,
       ] : [])}
     </dl>
   );
 }
 
-export function Assessment({ result, sourcePrefix }: { result: FounderProfile | LegacyProfile; sourcePrefix?: string }) {
+export function Assessment({ result, sourcePrefix, renderCitations }: {
+  result: FounderProfile | LegacyProfile;
+  sourcePrefix?: string;
+  renderCitations?: (ids: string[]) => ReactNode;
+}) {
   const { personalDetails, companyDetails, aiAssessment, sources } = "personalDetails" in result ? result : legacyProfile(result);
   const { summary, highlights, careerPeaks, lows, recommendation } = aiAssessment;
+  const cite = renderCitations ?? ((ids: string[]) => references(ids, sourcePrefix));
   return (
     <Card className="rounded-2xl bg-card">
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <CardTitle className="text-xl tracking-tight">{personalDetails.name.value}{references(personalDetails.name.sourceIds, sourcePrefix)}</CardTitle>
-            {companyDetails && <CardDescription className="mt-1">{companyDetails.name.value}{references(companyDetails.name.sourceIds, sourcePrefix)}</CardDescription>}
+            <CardTitle className="text-xl tracking-tight">{personalDetails.name.value}{cite(personalDetails.name.sourceIds)}</CardTitle>
+            {companyDetails && <CardDescription className="mt-1">{companyDetails.name.value}{cite(companyDetails.name.sourceIds)}</CardDescription>}
           </div>
           <Badge className="rounded-full bg-accent px-3 text-accent-foreground">{actionLabels[recommendation.action]}</Badge>
         </div>
@@ -55,17 +61,17 @@ export function Assessment({ result, sourcePrefix }: { result: FounderProfile | 
       <CardContent className="space-y-6 text-sm leading-relaxed">
         <section className="rounded-xl bg-accent p-4">
           <h3 className="font-semibold">AI recommendation</h3>
-          <p className="mt-1">{recommendation.reason}{references(recommendation.sourceIds, sourcePrefix)}</p>
+          <p className="mt-1">{recommendation.reason}{cite(recommendation.sourceIds)}</p>
           <p className="mt-2"><strong>Next step</strong> · {recommendation.nextStep}</p>
         </section>
         <section>
           <h3 className="font-semibold">Summary</h3>
-          <p className="mt-1">{summary}{references(aiAssessment.summarySourceIds ?? [], sourcePrefix)}</p>
+          <p className="mt-1">{summary}{cite(aiAssessment.summarySourceIds ?? [])}</p>
         </section>
         <div className="grid gap-4 sm:grid-cols-2">
           <section>
             <h3 className="font-semibold">Personal details</h3>
-            <Details sourcePrefix={sourcePrefix} rows={[
+            <Details cite={cite} rows={[
               ["Job title", personalDetails.jobTitle], ["Founder role", personalDetails.founderRole],
               ["LinkedIn", personalDetails.linkedInUrl], ["GitHub", personalDetails.githubUrl],
               ["X", personalDetails.xUrl], ["Website", personalDetails.websiteUrl],
@@ -73,13 +79,13 @@ export function Assessment({ result, sourcePrefix }: { result: FounderProfile | 
             {personalDetails.notes.length > 0 && <>
               <h4 className="mt-3 font-medium">Personal notes</h4>
               <ul className="mt-1 list-disc space-y-1 pl-5">
-                {personalDetails.notes.map((note, index) => <li key={index}>{note.value}{references(note.sourceIds, sourcePrefix)}</li>)}
+                {personalDetails.notes.map((note, index) => <li key={index}>{note.value}{cite(note.sourceIds)}</li>)}
               </ul>
             </>}
           </section>
           {companyDetails && <section>
             <h3 className="font-semibold">Company details</h3>
-            <Details sourcePrefix={sourcePrefix} rows={[
+            <Details cite={cite} rows={[
               ["Name", companyDetails.name], ["Website", companyDetails.websiteUrl],
               ["LinkedIn", companyDetails.linkedInUrl], ["Industry", companyDetails.industry],
             ]} />
@@ -88,19 +94,19 @@ export function Assessment({ result, sourcePrefix }: { result: FounderProfile | 
         {highlights.length > 0 && <section>
           <h3 className="font-semibold">Highlights</h3>
           <ul className="mt-1 list-disc space-y-1 pl-5">
-            {highlights.map((item, index) => <li key={index}>{item.value}{references(item.sourceIds, sourcePrefix)}</li>)}
+            {highlights.map((item, index) => <li key={index}>{item.value}{cite(item.sourceIds)}</li>)}
           </ul>
         </section>}
         {careerPeaks && careerPeaks.length > 0 && <section>
           <h3 className="font-semibold">Career peaks</h3>
           <ul className="mt-1 list-disc space-y-1 pl-5">
-            {careerPeaks.map((item, index) => <li key={index}>{item.value}{references(item.sourceIds, sourcePrefix)}</li>)}
+            {careerPeaks.map((item, index) => <li key={index}>{item.value}{cite(item.sourceIds)}</li>)}
           </ul>
         </section>}
         {lows.length > 0 && <section>
           <h3 className="font-semibold">Lows</h3>
           <ul className="mt-1 list-disc space-y-1 pl-5">
-            {lows.map((low, index) => <li key={index}><strong>{low.kind === "risk" ? "Risk" : "Evidence gap"}</strong> · {low.detail}{references(low.sourceIds, sourcePrefix)}</li>)}
+            {lows.map((low, index) => <li key={index}><strong>{low.kind === "risk" ? "Risk" : "Evidence gap"}</strong> · {low.detail}{cite(low.sourceIds)}</li>)}
           </ul>
         </section>}
         {sourcePrefix && sources.length > 0 && (

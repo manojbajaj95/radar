@@ -1,9 +1,22 @@
 import { defaultTreeAdapter as tree, parse } from 'parse5';
 import { conferenceCatalogUrl, conferenceLabel, openReviewForumIdSchema, proceedingsPaperSchema, type ProceedingsSource } from '@boldcap/scout/conference-paper-candidate';
+import { addAnthologyAuthors } from './anthology-authors.ts';
+import { addIndexedProceedingsAuthors } from './openalex-authors.ts';
+import { addOpenReviewVenueAuthors } from './openreview-authors.ts';
+import { addProceedingsCatalogAuthors } from './virtual-catalog-authors.ts';
+import { addProfile } from './public-metadata.ts';
+import { addPinnedConferenceIdentities, conferenceOrcidYear } from '../conference-orcid-identities.ts';
 import { paperResult } from '@boldcap/scout/result';
 import { attribute, elements, findElement, hasClass, textContent, type ParentNode } from './html.ts';
 
-type Paper = { url: string; id: string; title: string; authors: string[] };
+type Paper = {
+  url: string;
+  id: string;
+  title: string;
+  authors: string[];
+  authorLinks?: string[];
+  affiliations?: string[];
+};
 
 function links(parent: ParentNode) {
   return [...elements(parent)].filter((element) => element.tagName === 'a');
@@ -60,10 +73,10 @@ function readAnthology(document: ParentNode, catalogUrl: string, source: 'acl' |
     const id = paperPath.exec(href)?.[1];
     const title = link.parentNode;
     if (!id || !title || !tree.isElementNode(title) || title.tagName !== 'strong' || !title.parentNode) continue;
-    const authors = links(title.parentNode)
-      .filter((author) => attribute(author, 'href')?.startsWith('/people/'))
-      .map(textContent);
-    papers.push({ url: new URL(href, catalogUrl).href, id, title: textContent(link), authors });
+    const byline = links(title.parentNode).filter((author) => attribute(author, 'href')?.startsWith('/people/') &&
+      textContent(author).trim());
+    const authorLinks = byline.map((author) => new URL(attribute(author, 'href')!, catalogUrl).href);
+    papers.push({ url: new URL(href, catalogUrl).href, id, title: textContent(link), authors: byline.map(textContent), authorLinks });
   }
   return papers;
 }
@@ -117,7 +130,20 @@ async function readOsdi(document: ParentNode, catalogUrl: string, year: string, 
         .map((element) => attribute(element, 'content') ?? '');
       const [title] = citation('citation_title');
       if (!title) throw new Error(`Could not read OSDI citation metadata at ${url}.`);
-      return { url, id, title, authors: citation('citation_author') };
+      const byline = meta.filter((element) => /^citation_author(?:_institution)?$/.test(attribute(element, 'name') ?? ''));
+      const authors: string[] = [];
+      const affiliations: string[] = [];
+      for (const entry of byline) {
+        const content = attribute(entry, 'content')?.trim();
+        if (attribute(entry, 'name') === 'citation_author' && content) {
+          authors.push(content);
+          affiliations.push('');
+        } else if (authors.length && content && attribute(entry, 'name') === 'citation_author_institution') {
+          const previous = affiliations[authors.length - 1];
+          affiliations[authors.length - 1] = previous ? `${previous}; ${content}` : content;
+        }
+      }
+      return { url, id, title, authors, affiliations };
     }));
     papers.push(...batch);
   }
@@ -126,7 +152,13 @@ async function readOsdi(document: ParentNode, catalogUrl: string, year: string, 
 
 export async function collectProceedings(source: ProceedingsSource, year: string, signal?: AbortSignal) {
   const catalogUrl = conferenceCatalogUrl(source, year);
-  const document = await fetchDocument(catalogUrl, signal);
+  const isAnthology = source === 'acl' || source === 'emnlp' || source === 'naacl';
+  const urls = isAnthology
+    ? ['main', 'long', 'short'].map((volume) => `https://aclanthology.org/volumes/${year}.${source}-${volume}/`)
+    : [catalogUrl];
+  const documents = (await Promise.all(urls.map((url) => fetchDocument(url, signal))))
+    .filter((document) => document !== null);
+  const [document] = documents;
   if (!document) return [];
   let papers: Paper[];
   switch (source) {
@@ -140,7 +172,7 @@ export async function collectProceedings(source: ProceedingsSource, year: string
     case 'acl':
     case 'emnlp':
     case 'naacl':
-      papers = readAnthology(document, catalogUrl, source, year);
+      papers = documents.flatMap((volume) => readAnthology(volume, catalogUrl, source, year));
       break;
     case 'mlsys':
       papers = readMlsys(document, catalogUrl, year);
@@ -151,11 +183,36 @@ export async function collectProceedings(source: ProceedingsSource, year: string
   }
   if (!papers.length) throw new Error(`Could not read main-track papers for ${conferenceLabel({ source, year })}.`);
   const observedAt = new Date().toISOString();
-  const results = new Map(papers.map(({ url, id, title, authors }) => {
+  const results = new Map(papers.map(({ url, id, title, authors, authorLinks, affiliations }) => {
     const paper = proceedingsPaperSchema.parse({
       source, year, paperId: id, paperUrl: url, title, authors: authors.map((name) => name.trim()).filter(Boolean),
     });
-    return [url, paperResult(paper, observedAt)];
+    const result = paperResult(paper, observedAt);
+    for (const [index, profile] of authorLinks?.entries() ?? []) addProfile(result.people[index], 'other', profile, url, catalogUrl);
+    for (const [index, institution] of affiliations?.entries() ?? []) {
+      if (institution) result.people[index].companyAffiliations = [{
+        organizationName: institution, status: 'unknown', evidenceUrls: [url],
+      }];
+    }
+    return [url, result] as const;
   }));
-  return [...results.values()];
+  const output = [...results.values()];
+  if (source === 'acl' || source === 'emnlp' || source === 'naacl') {
+    await addAnthologyAuthors(output, `${year}.${source}`, signal);
+  } else if (source === 'colm' || source === 'mlsys') {
+    await addProceedingsCatalogAuthors(output, source, year, signal);
+    const venue = source === 'colm' ? 'colmweb.org/COLM' : 'MLSys.org';
+    if (year === conferenceOrcidYear) {
+      try {
+        await addPinnedConferenceIdentities(source, output, signal);
+        return output;
+      } catch {
+        signal?.throwIfAborted();
+      }
+    }
+    await addOpenReviewVenueAuthors(output, `${venue}/${year}/Conference`, signal);
+  } else {
+    await addIndexedProceedingsAuthors(output, source, year, signal);
+  }
+  return output;
 }

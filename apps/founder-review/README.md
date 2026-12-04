@@ -4,7 +4,11 @@ From the repository root, run `npm run dev` and open `http://127.0.0.1:3001`. Th
 
 ## Research and review
 
-In `/chat`, paste an intro, share a public profile, or attach a text-based PDF deck of up to 4 MB and 40 slides. The configured OpenAI model receives the chat text and extracted deck text. Public search uses public identity hints and questions. It uses Parallel when configured and falls back to OpenAI web search when Parallel is unavailable. Set `OPENAI_API_KEY` and optionally `PARALLEL_API_KEY` in the server environment.
+In `/chat`, paste an intro, share a public profile, or attach a text-based PDF deck of up to 4 MB and 40 slides. The configured model receives the chat text and extracted deck text.
+
+Set `OPENROUTER_KEY` or `OPENROUTER_API_KEY` in the server environment. The default OpenRouter model is `google/gemini-4-neon`. Set `FOUNDER_REVIEW_MODEL` to override it. A model ID without a provider prefix, such as `gpt-6-luna`, is sent to OpenRouter as `openai/gpt-6-luna`.
+
+Public web search uses Exa by default and reads `EXA_API_KEY`. Set `RADAR_SEARCH_PROVIDER=parallel` and `PARALLEL_API_KEY` to use Parallel for web results. Keep `EXA_API_KEY` configured to enrich new people.
 
 The chat shows a cited profile and an AI recommendation, then checks local People for matching public identifiers. A name-only match or conflicting identifiers requires more evidence. Click **Save review** to append the review to the matched Person or create a new Person with status **New**. An approval saves a research record. Partner decisions are a separate action.
 

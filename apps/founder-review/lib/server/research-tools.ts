@@ -1,3 +1,5 @@
+import type { D1Database } from "@cloudflare/workers-types";
+import { saveD1ResearchPerson, searchD1ResearchPeople } from "@boldcap/ingestion/d1-research";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { createHash } from "node:crypto";
 import { researchBriefSchema, reviewSourceSchema, type ReviewSource } from "@boldcap/domain/research-brief";
@@ -5,6 +7,7 @@ import { corroboratedProfiles, personIdentifierUrl, publicPersonIdentifier, save
 import { exaPersonResearchSchema, researchPublicPerson } from "@boldcap/research/exa";
 import { z } from "zod";
 
+import { getLinkedinProfile, linkedinProfileInput } from "./linkedin-profile";
 import { publicSearch } from "./public-search";
 import { saveResearchReview } from "./profile-research";
 import { publicEvidenceUrl } from "./public-url";
@@ -40,16 +43,21 @@ async function toolResult(run: () => unknown | Promise<unknown>, fallback: strin
   }
 }
 
-export function createResearchMcpServer(path: string) {
+export function createResearchMcpServer(database: string | D1Database, { readOnly = false } = {}) {
   const server = new McpServer({ name: "radar-research", version: "1.0.0" });
   server.registerTool("crm_search_person", {
     description: "Search Radar by exact public profile URLs, with an optional name lookup. A name-only result is a possible namesake. Exact matches include saved Exa enrichment when available.",
     inputSchema: { name: name.optional(), profiles },
     annotations: { readOnlyHint: true },
   }, (input) => toolResult(
-    () => searchResearchPeople(path, { ...input, profiles: checkedProfiles(input.profiles) }),
+    () => {
+      const subject = { ...input, profiles: checkedProfiles(input.profiles) };
+      return typeof database === "string" ? searchResearchPeople(database, subject) : searchD1ResearchPeople(database, subject);
+    },
     "CRM lookup failed. Check the public profile URLs and retry.",
   ));
+
+  if (readOnly) return server;
 
   server.registerTool("exa_enrich_person", {
     description: "Research a candidate from public identity clues. No CRM ID is needed. Returns cited findings, corroborated profiles, and a receipt to pass to crm_save_person.",
@@ -72,7 +80,8 @@ export function createResearchMcpServer(path: string) {
   }, ({ receipt }) => toolResult(async () => {
     const saved = await open<unknown>(receipt, "research-tools", "enrichment");
     const { candidate: subject, enrichment } = receiptInput.parse(saved);
-    return saveResearchPerson(path, subject, enrichment);
+    return typeof database === "string"
+      ? saveResearchPerson(database, subject, enrichment) : saveD1ResearchPerson(database, subject, enrichment);
   }, "Could not save the enriched Person. Check the receipt or repeat enrichment."));
 
   server.registerTool("web_search", {
@@ -85,8 +94,20 @@ export function createResearchMcpServer(path: string) {
     return { results, evidenceReceipt: await sealReviewEvidence(results) };
   }, "Public web search could not finish. Try another query."));
 
+  server.registerTool("get_linkedin_profile", {
+    description: "Retrieve public professional details for an exact LinkedIn person profile URL. Returns the profile, a citable source, and its evidence receipt.",
+    inputSchema: linkedinProfileInput,
+    annotations: { readOnlyHint: true, openWorldHint: true },
+  }, ({ url }, { signal }) => toolResult(async () => {
+    const { profile, ...evidence } = await getLinkedinProfile(url, signal);
+    const source: ReviewSource = {
+      ...evidence, kind: "web", id: createHash("sha256").update(evidence.url).digest("hex"),
+    };
+    return { profile, source, evidenceReceipt: await sealReviewEvidence([source]) };
+  }, "LinkedIn profile lookup could not finish. Check the profile URL and HarvestAPI configuration."));
+
   server.registerTool("crm_save_founder_review", {
-    description: "Save one cited founder brief for a confirmed Radar Person. Use source IDs from web_search and its signed evidence receipts. Use the same review ID when retrying. Returns the saved brief and Person link.",
+    description: "Save one cited founder brief for a confirmed Radar Person. Use source IDs and signed evidence receipts from web_search or get_linkedin_profile. Use the same review ID when retrying. Returns the saved brief and Person link.",
     inputSchema: {
       personId: z.string().min(1).max(140),
       reviewId: z.uuid(),
@@ -97,7 +118,7 @@ export function createResearchMcpServer(path: string) {
   }, ({ personId, reviewId, brief, evidenceReceipts }) => toolResult(async () => {
     const evidence = await Promise.all(evidenceReceipts.map(async (receipt) =>
       evidenceReceipt.parse(await open<unknown>(receipt, "research-tools", "review-evidence"))));
-    return saveResearchReview(path, personId, reviewId, brief, evidence.flatMap(({ sources }) => sources));
+    return saveResearchReview(database, personId, reviewId, brief, evidence.flatMap(({ sources }) => sources));
   }, "Could not save the founder review. Check the Person, evidence receipts, and the recommendation requirements."));
 
   return server;

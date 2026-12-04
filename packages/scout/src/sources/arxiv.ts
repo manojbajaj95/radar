@@ -5,9 +5,12 @@ import {
 } from '@boldcap/scout/arxiv-candidate';
 import { paperResult } from '@boldcap/scout/result';
 
+import { addHuggingFaceBylines } from './hugging-face-papers.ts';
+import { addPreprintAuthors } from './arxiv-identities.ts';
+import { addProfile } from './public-metadata.ts';
 import { attribute, elements, findElement, hasClass, textContent } from './html.ts';
 
-type Edition = { editionDate: string; candidates: ArxivCandidate[] };
+type Edition = { editionDate: string; candidates: { paper: ArxivCandidate; links: (string | undefined)[] }[] };
 type ObservedEdition = Edition & { observedAt: string };
 
 const cacheDuration = 5 * 60_000;
@@ -40,7 +43,7 @@ function readEdition(html: string): Edition {
     throw new Error('Could not read all papers in this arXiv edition.');
   }
 
-  const papers = new Map<string, ArxivCandidate>();
+  const papers = new Map<string, Edition['candidates'][number]>();
   for (const [index, detail] of details.entries()) {
     const fields = [...elements(detail)];
     const subjects = fields.find((element) => hasClass(element, 'list-subjects'));
@@ -53,12 +56,13 @@ function readEdition(html: string): Edition {
     const paperId = link && attribute(link, 'href')?.match(/^\/abs\/(.+?)(?:v\d+)?$/)?.[1];
     const title = fields.find((element) => hasClass(element, 'list-title'));
     const authorList = fields.find((element) => hasClass(element, 'list-authors'));
-    const authors = authorList ? [...elements(authorList)].filter((element) => element.tagName === 'a').map(textContent) : [];
+    const byline = authorList ? [...elements(authorList)].filter((element) => element.tagName === 'a') : [];
+    const authors = byline.map(textContent);
     const paper = arxivCandidateSchema.parse({
       source: 'arxiv', paperId, title: title && textContent(title).replace(/^Title:\s*/, ''), authors,
       categories, announcedOn: editionDate,
     });
-    if (!papers.has(paper.paperId)) papers.set(paper.paperId, paper);
+    if (!papers.has(paper.paperId)) papers.set(paper.paperId, { paper, links: byline.map((author) => attribute(author, 'href')) });
   }
 
   return { editionDate, candidates: [...papers.values()] };
@@ -86,9 +90,17 @@ function loadEdition(): Promise<ObservedEdition> {
 
 export async function collectArxiv(categories: readonly ArxivCategory[] = arxivCategories, limit = arxivResultLimit) {
   const { editionDate, candidates, observedAt } = await loadEdition();
-  return {
-    editionDate,
-    results: candidates.filter((paper) => paper.categories.some((category) => categories.includes(category)))
-      .slice(0, limit).map((paper) => paperResult(paper, observedAt)),
-  };
+  const results = candidates.filter(({ paper }) => paper.categories.some((category) => categories.includes(category)))
+    .slice(0, limit).map(({ paper, links }) => {
+      const result = paperResult(paper, observedAt);
+      for (const [index, href] of links.entries()) {
+        if (href && /^\/a\/[a-z][a-z0-9_]+$/i.test(href)) {
+          addProfile(result.people[index], 'arxiv', `https://arxiv.org${href}`, arxivNewListingsUrl);
+        }
+      }
+      return result;
+    });
+  await addHuggingFaceBylines(results, editionDate);
+  await addPreprintAuthors(results);
+  return { editionDate, results };
 }

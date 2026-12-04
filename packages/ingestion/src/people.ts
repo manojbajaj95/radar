@@ -11,8 +11,11 @@ type PersonListItem = {
   id: string;
   name: string;
   status: PersonStatus;
+  createdAt: string;
   signalCount: number;
 };
+
+export type PeopleDateRange = { from: string; before: string };
 
 const savedResearchBriefSchema = z.object({
   researchBrief: researchBriefSchema,
@@ -128,20 +131,39 @@ export function personProfileFromRows(
   };
 }
 
-export const peoplePageQuery = `
-  SELECT id, name, status, (
-    SELECT COUNT(DISTINCT signal_url) FROM signal_people WHERE person_id = people.id
-  ) AS signal_count
-  FROM people
-  ORDER BY name COLLATE NOCASE, id
-  LIMIT ? OFFSET ?
-`;
+export function peopleListQueries(status?: PersonStatus, dateRange?: PeopleDateRange) {
+  const conditions: string[] = [];
+  const bindings: string[] = [];
+  if (status) {
+    conditions.push("status = ?");
+    bindings.push(status);
+  }
+  if (dateRange) {
+    conditions.push("created_at >= ? AND created_at < ?");
+    bindings.push(dateRange.from, dateRange.before);
+  }
+  const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+  return {
+    bindings,
+    countQuery: `SELECT COUNT(*) AS total FROM people ${where}`,
+    pageQuery: `
+      SELECT id, name, status, created_at, (
+        SELECT COUNT(DISTINCT signal_url) FROM signal_people WHERE person_id = people.id
+      ) AS signal_count
+      FROM people
+      ${where}
+      ORDER BY name COLLATE NOCASE, id
+      LIMIT ? OFFSET ?
+    `,
+  };
+}
 
 export function personListItem(row: Row): PersonListItem {
   return {
     id: String(row.id),
     name: String(row.name),
     status: personStatusSchema.parse(row.status),
+    createdAt: String(row.created_at),
     signalCount: Number(row.signal_count),
   };
 }
@@ -150,7 +172,9 @@ export function readPersonProfileForReview(path: string, personId: string, revie
   return readRadarDatabase(path, (db, version) => readProfile(db, personId, version, reviewId));
 }
 
-export function readPeoplePage(path: string, requestedPage: number, pageSize: number, personId?: string): {
+export function readPeoplePage(
+  path: string, requestedPage: number, pageSize: number, personId?: string, status?: PersonStatus, dateRange?: PeopleDateRange,
+): {
   databaseAvailable: boolean;
   page: number;
   pageCount: number;
@@ -161,11 +185,12 @@ export function readPeoplePage(path: string, requestedPage: number, pageSize: nu
   if (!Number.isSafeInteger(requestedPage) || requestedPage < 1 || !Number.isSafeInteger(pageSize) || pageSize < 1) {
     throw new RangeError("Page and page size must be positive integers.");
   }
+  const { bindings, countQuery, pageQuery } = peopleListQueries(status, dateRange);
   return readRadarDatabase(path, (db, version) => {
-    const total = Number(db.prepare("SELECT COUNT(*) AS total FROM people").get()?.total);
+    const total = Number(db.prepare(countQuery).get(...bindings)?.total);
     const pageCount = Math.max(1, Math.ceil(total / pageSize));
     const page = Math.min(requestedPage, pageCount);
-    const items = db.prepare(peoplePageQuery).all(pageSize, (page - 1) * pageSize).map(personListItem);
+    const items = db.prepare(pageQuery).all(...bindings, pageSize, (page - 1) * pageSize).map(personListItem);
     const profile = personId ? readProfile(db, personId, version) : null;
     return { databaseAvailable: true, page, pageCount, total, items, profile };
   }) ?? { databaseAvailable: false, page: 1, pageCount: 1, total: 0, items: [], profile: null };
