@@ -15,12 +15,19 @@ export function env(name: string) {
   return value;
 }
 
-export function assertLocal(request: { headers: Pick<Headers, "get"> }, allowRead = false) {
+export function assertLocal(
+  request: { headers: Pick<Headers, "get"> },
+  mode: "write" | "read" | "page" = "write",
+) {
   const url = new URL(env("FOUNDER_REVIEW_URL"));
   const origin = request.headers.get("origin");
   const site = request.headers.get("sec-fetch-site");
   const sameOrigin = origin === url.origin;
-  const directRead = allowRead && !origin && (!site || site === "same-origin" || site === "none");
+  const pageNavigation = mode === "page" &&
+    request.headers.get("sec-fetch-mode") === "navigate" &&
+    request.headers.get("sec-fetch-dest") === "document";
+  const directRead = mode !== "write" && !origin &&
+    (!site || site === "same-origin" || site === "none" || pageNavigation);
   if (request.headers.get("host") !== url.host || (!sameOrigin && !directRead)) {
     throw new RequestError("Open Radar at its configured address.", 403);
   }

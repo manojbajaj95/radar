@@ -23,7 +23,7 @@ export async function POST(request: Request) {
 
 export async function GET(request: Request) {
   try {
-    assertLocal(request, true);
+    assertLocal(request, "read");
     const parameters = new URL(request.url).searchParams;
     const jobId = parameters.get("job");
     if (jobId !== null) return Response.json(scoutRunStatus(jobId), { headers: { "Cache-Control": "no-store" } });

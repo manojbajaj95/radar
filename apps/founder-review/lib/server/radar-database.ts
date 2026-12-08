@@ -10,7 +10,7 @@ export function radarDatabasePath() {
 
 export async function assertLocalRadarPage() {
   try {
-    assertLocal({ headers: await headers() }, true);
+    assertLocal({ headers: await headers() }, "page");
   } catch (error) {
     if (error instanceof RequestError && error.status === 403) notFound();
     throw error;
