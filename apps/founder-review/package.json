@@ -11,6 +11,7 @@
     "add-user": "node scripts/local.mjs add-user"
   },
   "dependencies": {
+    "@ai-sdk/openai-compatible": "3.0.100",
     "@ai-sdk/react": "4.0.177",
     "@base-ui/react": "^1.9.0",
     "@better-auth/core": "1.7.29",

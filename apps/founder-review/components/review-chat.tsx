@@ -27,6 +27,7 @@ function readAttachment(file: File): Promise<string> {
 const activityLabels: Record<ResearchActivity["tool"], string> = {
   crm_search_person: "Radar People lookup",
   web_search: "Web search",
+  exa_deep_research: "Exa deep research",
   get_linkedin_profile: "LinkedIn profile lookup",
   exa_enrich_person: "Exa enrichment",
   crm_save_person: "Save Person",

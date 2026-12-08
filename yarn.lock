@@ -32,6 +32,18 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@ai-sdk/openai-compatible@npm:3.0.100":
+  version: 3.0.100
+  resolution: "@ai-sdk/openai-compatible@npm:3.0.100"
+  dependencies:
+    "@ai-sdk/provider": "npm:4.0.40"
+    "@ai-sdk/provider-utils": "npm:5.0.88"
+  peerDependencies:
+    zod: ^3.25.76 || ^4.1.8
+  checksum: 10c0/22f56760fc8769ad011c8a56ca121b1fb6840f1c84118a4d0ebd192640f411c71f49f0934a81f9314d2eeceb716ef2f3be70943bb6c044dea7218a60d086ba80
+  languageName: node
+  linkType: hard
+
 "@ai-sdk/provider-utils@npm:5.0.81":
   version: 5.0.81
   resolution: "@ai-sdk/provider-utils@npm:5.0.81"
@@ -46,12 +58,35 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@ai-sdk/provider-utils@npm:5.0.88":
+  version: 5.0.88
+  resolution: "@ai-sdk/provider-utils@npm:5.0.88"
+  dependencies:
+    "@ai-sdk/provider": "npm:4.0.40"
+    "@standard-schema/spec": "npm:^1.1.0"
+    "@workflow/serde": "npm:4.1.0"
+    eventsource-parser: "npm:^3.1.1"
+  peerDependencies:
+    zod: ^3.25.76 || ^4.1.8
+  checksum: 10c0/2cc8e10dfb770ee6b6349cfefe00e28541f0b04aa6b6c52e809e75bd9358cf115cd9c5ab599b5605e57e92a005ed80c44a8e5a83522c6959e67ec2672a2cc2cf
+  languageName: node
+  linkType: hard
+
 "@ai-sdk/provider@npm:4.0.38":
   version: 4.0.38
   resolution: "@ai-sdk/provider@npm:4.0.38"
   dependencies:
     json-schema: "npm:^0.4.0"
   checksum: 10c0/700b56f31bbb1706f976a9c9cae7919d61559a64ea422d92971d4b23bea66e51a5dc344c8e58827b1425dda5a2fbe3d39e49ca12a9901d148e0b21daaa9c41a0
+  languageName: node
+  linkType: hard
+
+"@ai-sdk/provider@npm:4.0.40":
+  version: 4.0.40
+  resolution: "@ai-sdk/provider@npm:4.0.40"
+  dependencies:
+    json-schema: "npm:^0.4.0"
+  checksum: 10c0/53aabead73f6eb03752550c46084d8097cdc1a43022bb3d6836713a01d3afaadcab80287e236ea31ae208c2b6c7b1e2212784a5f112faf1d9f6d1cb493c6d9c5
   languageName: node
   linkType: hard
 
@@ -3670,7 +3705,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"eventsource-parser@npm:^3.0.0, eventsource-parser@npm:^3.0.1, eventsource-parser@npm:^3.0.8":
+"eventsource-parser@npm:^3.0.0, eventsource-parser@npm:^3.0.1, eventsource-parser@npm:^3.0.8, eventsource-parser@npm:^3.1.1":
   version: 3.1.1
   resolution: "eventsource-parser@npm:3.1.1"
   checksum: 10c0/dd3236c61140587253dcaaf947de528ac0e7371caffdc53c77afaeee36a17661f00e251a6ea16af56c99be5ac138303e67b5d750630e7c41b02e3564e8ad8c44
@@ -3913,6 +3948,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "founder-review@workspace:apps/founder-review"
   dependencies:
+    "@ai-sdk/openai-compatible": "npm:3.0.100"
     "@ai-sdk/react": "npm:4.0.177"
     "@base-ui/react": "npm:^1.9.0"
     "@better-auth/core": "npm:1.7.29"

@@ -17,17 +17,18 @@ const fields = {
   jobTitle: "Current professional title, when independently supported.",
   linkedin: "Canonical LinkedIn personal profile URL, only when evidence ties it to this author.",
   github: "Canonical GitHub user profile URL, only when evidence ties it to this author.",
-  "hugging-face": "Canonical Hugging Face user profile URL, only when evidence ties the personal account to this author. Use any supplied verified Hugging Face profile as an identity anchor.",
   orcid: "Canonical ORCID profile URL, only when evidence ties it to this author.",
   summary: "One factual sentence about this author's observed work and supported professional context. Cite the paper and any source needed to substantiate additional facts.",
 };
 const scoutFields = {
   ...fields,
+  "hugging-face": "Canonical Hugging Face user profile URL, only when evidence ties the personal account to this author. Use any supplied verified Hugging Face profile as an identity anchor.",
   sourceAffiliation: "The affiliation attributed to this author in the original work. Include only the institution name.",
 };
+// Exa allows ten output properties, including identityStatus.
 const publicProfileFields = {
   ...fields,
-  identityEvidence: "Explain the strongest evidence connecting this person to the supplied profile URLs and disambiguating namesakes.",
+  identityEvidence: "Explain the strongest evidence connecting this person to the supplied profile URLs and disambiguating namesakes. Cite the exact supplied profile when the evidence verifies it, including a supplied Hugging Face profile.",
   educationInstitution: "Name of the most relevant university or school that public sources explicitly say this person attended. Prefer the school in the identity clues if corroborated. Give only the institution name. Never infer attendance from a visit, talk or professional affiliation.",
   founderOrganization: "Name of the organization that reliable public sources say this person founded or co-founded. Prefer the organization in the identity clues if corroborated. A past founder affiliation is valid here. Give only the organization name and use the same spelling as employer when the organization is the same.",
   summary: "Summarize the person's publicly documented professional background and work in one factual sentence.",
@@ -142,19 +143,21 @@ const webResultSchema = z.object({
 });
 const webResponseSchema = z.object({ results: z.array(webResultSchema) });
 
-export async function searchExaWeb(input: { queries: string[]; objective: string }, apiKey: string, signal?: AbortSignal) {
+export async function searchExaWeb(input: { queries: string[]; objective: string; depth?: "deep" }, apiKey: string, signal?: AbortSignal) {
   const queries = [...new Set(input.queries.map((query) => query.trim()).filter(Boolean))].slice(0, 3);
-  const query = queries.join("; ").slice(0, 2000);
+  const deep = input.depth === "deep";
+  const query = (deep ? queries[0] ?? "" : queries.join("; ")).slice(0, 2000);
   if (!query) return [];
   const response = await fetch("https://api.exa.ai/search", {
     method: "POST",
     headers: { "x-api-key": apiKey, "content-type": "application/json" },
     redirect: "error",
-    signal: AbortSignal.any([AbortSignal.timeout(25_000), ...(signal ? [signal] : [])]),
+    signal: AbortSignal.any([AbortSignal.timeout(deep ? 55_000 : 25_000), ...(signal ? [signal] : [])]),
     body: JSON.stringify({
       query,
-      type: "auto",
-      numResults: 6,
+      type: input.depth ?? "auto",
+      numResults: deep ? 12 : 6,
+      additionalQueries: deep && queries.length > 1 ? queries.slice(1) : undefined,
       outputSchema: null,
       objective: input.objective.trim().slice(0, 2000) || undefined,
       contents: { highlights: true },
@@ -170,5 +173,5 @@ export async function searchExaWeb(input: { queries: string[]; objective: string
   return parsed.data.results.flatMap(({ title, url, highlights, summary, text }) => {
     const excerpt = (highlights?.join(" ") || summary || text || "").trim().slice(0, 1800);
     return excerpt ? [{ url, title: (title?.trim() || url).slice(0, 180), excerpt }] : [];
-  }).slice(0, 6);
+  }).slice(0, deep ? 12 : 6);
 }
