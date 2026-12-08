@@ -5,7 +5,6 @@ import { corroboratedProfiles, personIdentifierUrl, publicPersonIdentifier, save
 import { exaPersonResearchSchema, researchPublicPerson } from "@boldcap/research/exa";
 import { z } from "zod";
 
-import { getLinkedinProfile, linkedinProfileInput } from "./linkedin-profile";
 import { publicSearch } from "./public-search";
 import { saveResearchReview } from "./profile-research";
 import { publicEvidenceUrl } from "./public-url";
@@ -89,20 +88,8 @@ export function createResearchMcpServer(database: string) {
     return { results, evidenceReceipt: await sealReviewEvidence(results) };
   }, "Public web search could not finish. Try another query."));
 
-  server.registerTool("get_linkedin_profile", {
-    description: "Retrieve public professional details for an exact LinkedIn person profile URL. Returns the profile, a citable source, and its evidence receipt.",
-    inputSchema: linkedinProfileInput,
-    annotations: { readOnlyHint: true, openWorldHint: true },
-  }, ({ url }, { signal }) => toolResult(async () => {
-    const { profile, ...evidence } = await getLinkedinProfile(url, signal);
-    const source: ReviewSource = {
-      ...evidence, kind: "web", id: createHash("sha256").update(evidence.url).digest("hex"),
-    };
-    return { profile, source, evidenceReceipt: await sealReviewEvidence([source]) };
-  }, "LinkedIn profile lookup could not finish. Check the profile URL and HarvestAPI configuration."));
-
   server.registerTool("crm_save_founder_review", {
-    description: "Save one cited founder brief for a confirmed Radar Person. Use source IDs and signed evidence receipts from web_search or get_linkedin_profile. Use the same review ID when retrying. Returns the saved brief and Person link.",
+    description: "Save one cited founder brief for a confirmed Radar Person. Use source IDs and signed evidence receipts from web_search. Use the same review ID when retrying. Returns the saved brief and Person link.",
     inputSchema: {
       personId: z.string().min(1).max(140),
       reviewId: z.uuid(),

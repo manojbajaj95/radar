@@ -17,7 +17,7 @@ const date = z.object({ year: z.number().nullish(), month: text, text }).nullish
 const period = { startDate: date, endDate: date };
 const positions = z.array(z.object({ position: text, companyName: text, description: text, ...period }))
   .transform((items) => items.slice(0, 15)).nullish();
-export const linkedinProfileSchema = z.object({
+const linkedinProfileSchema = z.object({
   firstName: text,
   lastName: text,
   headline: text,

@@ -9,7 +9,7 @@ import { z } from "zod";
 import { researchBriefSchema } from "@boldcap/domain/research-brief";
 import { savedResearchReviewSchema, type ResearchActivity } from "@/lib/chat";
 import type { Source } from "@/lib/review";
-import { linkedinProfileInput, linkedinProfileSchema, linkedinProfileUrl } from "./linkedin-profile";
+import { getLinkedinProfile, linkedinProfileInput, linkedinProfileUrl } from "./linkedin-profile";
 import { reviewModel } from "./model";
 import { readSavedResearchReview } from "./profile-research";
 import { publicEvidenceUrl } from "./public-url";
@@ -250,12 +250,11 @@ export async function runProfileResearch(
       return { message: "Use an exact LinkedIn profile URL. Skip repeated lookups or continue with web search if the lookup limit was reached." };
     }
     linkedinLookups.add(canonicalUrl);
-    const result = await call("get_linkedin_profile", { url: canonicalUrl }, z.object({
-      profile: linkedinProfileSchema, source: sourceSchema,
-    }), () => "Retrieved public profile details");
+    const result = await track("get_linkedin_profile", () => getLinkedinProfile(canonicalUrl, signal),
+      () => "Retrieved public profile details");
     if (!result) return { message: "LinkedIn profile lookup failed. Continue with other public sources if available." };
     linkedinLookupSucceeded = true;
-    const { profile, source } = result;
+    const { profile, ...source } = result;
     return { profile, source: { ...source, id: addSource("web", source.url, source.label, source.excerpt) } };
   }
 

@@ -11,6 +11,14 @@ export const metadata: Metadata = { title: "Scout settings · Boldcap Radar" };
 
 const runOptions = { none: "", date: "Edition date", year: "Conference year", topic: "Topic slug required" };
 
+const cadenceGroups = [
+  { id: "daily", label: "Daily", detail: "Radar queues these daily when scheduling is enabled. Hugging Face checks the previous three UTC dates." },
+  { id: "yearly", label: "Yearly", detail: "Run on demand for a selected conference year." },
+  { id: "biennial", label: "Every two years", detail: "Run on demand for an odd-year conference edition." },
+  { id: "some-years", label: "Some years", detail: "Run on demand for a year with published proceedings." },
+  { id: "on-demand", label: "On demand", detail: "Run when you want the current snapshot for a topic." },
+] as const;
+
 export default function ScoutSettings() {
   return (
     <RadarShell active="/settings/scout">
@@ -19,21 +27,33 @@ export default function ScoutSettings() {
           <ArrowLeft aria-hidden="true" /> Settings
         </Link>
         <h1 className="font-heading text-4xl tracking-tight sm:text-5xl">Scout sources</h1>
-        <p className="mt-3 mb-7 text-sm text-muted-foreground sm:mb-9">Choose a source to run on demand from Signals.</p>
-        <ul className="divide-y divide-border rounded-xl border border-border bg-card">
-          {scoutSources.map(({ id, name, description, input }) => (
-            <li key={id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4 sm:px-5">
-              <div className="min-w-0 flex-1 basis-52">
-                <h2 className="font-heading text-lg">{name}</h2>
-                <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{description}</p>
-                {input !== "none" && <p className="mt-2 text-xs font-medium text-muted-foreground">{runOptions[input]}</p>}
-              </div>
-              <Link href={`/signals?run=${id}#run-scout`} className={cn(buttonVariants({ variant: "outline" }), "min-h-11 px-3")} aria-label={`Run ${name}`}>
-                <Play aria-hidden="true" /> Run
-              </Link>
-            </li>
+        <p className="mt-3 text-sm text-muted-foreground">Radar has no weekly, monthly, or one-time sources.</p>
+        <div className="mt-8 space-y-8">
+          {cadenceGroups.map(({ id: cadence, label, detail }) => (
+            <section key={cadence} aria-labelledby={`cadence-${cadence}`}>
+              <h2 id={`cadence-${cadence}`} className="font-heading text-2xl">{label}</h2>
+              <p className="mt-1 mb-3 max-w-[70ch] text-sm leading-relaxed text-muted-foreground">{detail}</p>
+              <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+                {scoutSources.filter((source) => source.cadence === cadence).map(({ id, name, description, input }) => (
+                  <li key={id} className="flex items-center justify-between gap-3 px-4 py-4 sm:gap-4 sm:px-5">
+                    <div className="min-w-0 flex-1">
+                      <h3 className="font-heading text-lg">{name}</h3>
+                      <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{description}</p>
+                      {input !== "none" && <p className="mt-2 text-xs font-medium text-muted-foreground">{runOptions[input]}</p>}
+                    </div>
+                    <Link href={`/signals?run=${id}#run-scout`} className={cn(buttonVariants({ variant: "outline" }), "min-h-11 shrink-0 px-3")} aria-label={`Run ${name}`}>
+                      <Play aria-hidden="true" /> Run
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+          <section aria-labelledby="cli-preview">
+            <h2 id="cli-preview" className="font-heading text-2xl">CLI-only preview</h2>
+            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Product Hunt has daily launch editions. The Scout CLI previews one edition at a time.</p>
+          </section>
+        </div>
       </div>
     </RadarShell>
   );

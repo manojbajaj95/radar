@@ -4,7 +4,7 @@ Radar is a local workspace for reviewing people and the public signals behind th
 
 ## Color and type
 
-Use the semantic shadcn variables in `app/globals.css`. The Radar shell uses a near-black canvas, warm ivory text, and gold for selected navigation, links, and primary actions. Use the muted foreground for supporting details and the border token to divide rows and sections.
+Use the semantic shadcn variables in [the app stylesheet](apps/radar/app/globals.css). The Radar shell uses a near-black canvas, warm ivory text, and gold for selected navigation, links, and primary actions. Use the muted foreground for supporting details and the border token to divide rows and sections.
 
 Use the serif heading token for page and profile headings. Use the sans font for controls, table rows, and body text. Use tabular numerals for counts and pagination.
 
