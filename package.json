@@ -21,5 +21,8 @@
   "devDependencies": {
     "oxlint": "0.16.0",
     "typescript": "5.9.3"
+  },
+  "resolutions": {
+    "katex": "0.18.2"
   }
 }
