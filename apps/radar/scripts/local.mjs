@@ -43,6 +43,7 @@ if (mode === "add-user") {
   }
 } else {
   await prepareAccounts();
+  process.env.RADAR_SCOUT_SCHEDULE ??= production ? "1" : "0";
   const web = spawn(process.execPath, [require.resolve("next/dist/bin/next"), mode, "--hostname", hostname, "--port", String(port)], {
     stdio: "inherit",
     env: {
@@ -53,7 +54,6 @@ if (mode === "add-user") {
   const worker = spawn(process.execPath, ["packages/ingestion/src/cli.ts", "scout-worker"], {
     cwd: repoRoot,
     stdio: "inherit",
-    env: { ...process.env, RADAR_SCOUT_SCHEDULE: process.env.RADAR_SCOUT_SCHEDULE ?? (production ? "1" : "0") },
   });
 
   let stopping = false;

@@ -3,12 +3,11 @@ import { scoutSourceName, scoutSources } from "@boldcap/scout/source-catalog";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Radar } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { z } from "zod";
 
 import { RadarShell } from "@/components/radar-shell";
 import { ScoutRunForm } from "@/components/scout-run-form";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Input, NativeSelect } from "@/components/ui/native-field";
+import { NativeSelect } from "@/components/ui/native-field";
 import { assertLocalRadarPage, radarDatabasePath } from "@/lib/server/radar-database";
 import { cn } from "@/lib/utils";
 
@@ -20,13 +19,26 @@ export const metadata: Metadata = {
 const pageSize = 25;
 const count = new Intl.NumberFormat("en");
 const date = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
-const day = z.iso.date();
+const periodOptions = [
+  { value: "all", label: "All" },
+  { value: "today", label: "Today" },
+  { value: "week", label: "This week" },
+  { value: "month", label: "This month" },
+] as const;
+type Period = typeof periodOptions[number]["value"];
 
-function signalsHref(page: number, filters: { source?: string; from?: string; through?: string }) {
+function firstSeenRange(period: Period, now = new Date()) {
+  if (period === "all") return {};
+  const from = new Date(now);
+  if (period === "week") from.setUTCDate(from.getUTCDate() - (from.getUTCDay() + 6) % 7);
+  if (period === "month") from.setUTCDate(1);
+  return { from: from.toISOString().slice(0, 10), through: now.toISOString().slice(0, 10) };
+}
+
+function signalsHref(page: number, filters: { source?: string; period: Period }) {
   const parameters = new URLSearchParams();
   if (filters.source) parameters.set("source", filters.source);
-  if (filters.from) parameters.set("from", filters.from);
-  if (filters.through) parameters.set("through", filters.through);
+  if (filters.period !== "all") parameters.set("period", filters.period);
   if (page > 1) parameters.set("page", String(page));
   return parameters.size ? `/signals?${parameters}` : "/signals";
 }
@@ -35,20 +47,16 @@ export default async function Signals({ searchParams }: PageProps<"/signals">) {
   await assertLocalRadarPage();
   const query = await searchParams;
   const source = typeof query.source === "string" && query.source.length <= 200 ? query.source || undefined : undefined;
-  const from = day.safeParse(query.from).data;
-  const through = day.safeParse(query.through).data;
-  const dateError = (query.from && !from) || (query.through && !through)
-    ? "Use valid dates for the first-seen range."
-    : from && through && from > through ? "The start date must be on or before the end date." : undefined;
+  const period = periodOptions.find(({ value }) => value === query.period)?.value ?? "all";
   const requestedPage = typeof query.page === "string" && /^[1-9]\d*$/.test(query.page) ? Number(query.page) : 1;
-  const filters = { source, from, through };
+  const filters = { source, period };
   const pageNumber = Number.isSafeInteger(requestedPage) ? requestedPage : 1;
-  const result = readSignalsPage(radarDatabasePath(), pageNumber, pageSize, filters);
+  const result = readSignalsPage(radarDatabasePath(), pageNumber, pageSize, { source, ...firstSeenRange(period) });
   const initialSource = scoutSources.find(({ id }) => id === query.run)?.id;
   const sourceOptions = new Set<string>(scoutSources.map(({ id }) => id));
   for (const storedSource of result?.storedSources ?? []) sourceOptions.add(storedSource);
   if (source) sourceOptions.add(source);
-  const filtered = source || from || through || dateError;
+  const filtered = source || period !== "all";
   const first = result ? (result.page - 1) * pageSize + 1 : 1;
 
   return (
@@ -64,12 +72,12 @@ export default async function Signals({ searchParams }: PageProps<"/signals">) {
         <section aria-labelledby="saved-signals" className="mt-9">
           <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
             <h2 id="saved-signals" className="font-heading text-2xl">Saved signals</h2>
-            {!dateError && <p className="text-sm text-muted-foreground tabular-nums">
+            <p className="text-sm text-muted-foreground tabular-nums">
               {count.format(result?.total ?? 0)} {result?.total === 1 ? "signal" : "signals"}
-            </p>}
+            </p>
           </div>
 
-          <form action="/signals" className="mb-4 flex flex-wrap items-end gap-3">
+          <form key={signalsHref(1, filters)} action="/signals" method="get" className="mb-4 flex flex-wrap items-end gap-3">
             <label className="grid w-full min-w-0 gap-1.5 text-sm sm:w-56">
               <span>Source</span>
               <NativeSelect name="source" defaultValue={source ?? ""}>
@@ -77,26 +85,19 @@ export default async function Signals({ searchParams }: PageProps<"/signals">) {
                 {[...sourceOptions].map((id) => <option key={id} value={id}>{scoutSourceName(id)}</option>)}
               </NativeSelect>
             </label>
-            <fieldset className="grid w-full min-w-0 grid-cols-2 gap-3 sm:w-auto">
-              <legend className="sr-only">First seen date range (UTC)</legend>
-              <label className="grid min-w-0 gap-1.5 text-sm">
-                <span>First seen from</span>
-                <Input name="from" type="date" defaultValue={from} className="px-2 sm:w-39 sm:px-3" />
-              </label>
-              <label className="grid min-w-0 gap-1.5 text-sm">
-                <span>First seen through</span>
-                <Input name="through" type="date" defaultValue={through} className="px-2 sm:w-39 sm:px-3" />
-              </label>
-            </fieldset>
+            <label className="grid w-full min-w-0 gap-1.5 text-sm sm:w-42">
+              <span>First seen (UTC)</span>
+              <NativeSelect name="period" defaultValue={period}>
+                {periodOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+              </NativeSelect>
+            </label>
             <div className="flex items-center gap-1">
-              <Button type="submit" variant="secondary" size="lg" className="min-h-11">Apply filters</Button>
+              <Button type="submit" variant="secondary" size="lg" className="min-h-11">Apply</Button>
               {filtered && <Link href="/signals" className={cn(buttonVariants({ variant: "ghost" }), "min-h-11")}>Clear</Link>}
             </div>
           </form>
 
-          {dateError ? (
-            <p role="alert" className="rounded-xl border border-border bg-card px-4 py-4 text-sm text-destructive">{dateError}</p>
-          ) : result?.items.length ? (
+          {result?.items.length ? (
             <div className="overflow-hidden rounded-xl border border-border bg-card">
               <ul className="divide-y divide-border">
                 {result.items.map((signal) => (
@@ -151,7 +152,7 @@ export default async function Signals({ searchParams }: PageProps<"/signals">) {
               <Radar aria-hidden="true" className="mb-3 size-5 text-primary" />
               <h3 className="font-heading text-xl">{filtered && result ? "No matching signals" : "No signals saved yet"}</h3>
               <p className="mt-2 text-sm text-muted-foreground">{filtered && result
-                ? "Clear the filters or try a different source or date range."
+                ? "Clear the filters or try a different source or period."
                 : "Run Scout above to collect signals into the local database."}</p>
             </div>
           )}

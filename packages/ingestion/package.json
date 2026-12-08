@@ -15,7 +15,8 @@
     "./scout-ingestion": "./src/scout-ingestion.ts",
     "./scout-jobs": "./src/scout-jobs.ts",
     "./scout-worker": "./src/scout-worker.ts",
-    "./scout-run": "./src/scout-run.ts"
+    "./scout-run": "./src/scout-run.ts",
+    "./scout-schedule": "./src/scout-schedule.ts"
   },
   "scripts": {
     "ingest": "node src/cli.ts ingest",

@@ -310,7 +310,7 @@ export async function processScoutJob(path: string, options: WorkerOptions) {
             saveChild.run(job.id, child.id);
           },
         });
-        completeScoutJob(db, job, report);
+        completeScoutJob(db, job, { ...report, completedAt: new Date().toISOString() });
         return true;
       });
       return { id: job.id, status: finished ? "completed" : "lease_expired" };
