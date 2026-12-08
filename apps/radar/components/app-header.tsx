@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 const sections = [
-  { href: "/", label: "Founder Review" },
+  { href: "/", label: "Radar" },
   { href: "/people", label: "People" },
 ] as const;
 

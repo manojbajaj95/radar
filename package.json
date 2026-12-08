@@ -10,12 +10,12 @@
   },
   "workspaces": [
     "packages/*",
-    "apps/founder-review"
+    "apps/radar"
   ],
   "scripts": {
-    "dev": "yarn workspace founder-review dev",
-    "typecheck": "yarn workspace @boldcap/domain typecheck && yarn workspace @boldcap/research typecheck && yarn workspace @boldcap/scout typecheck && yarn workspace @boldcap/ingestion typecheck && yarn workspace founder-review typecheck",
-    "lint": "oxlint --deny-warnings -c .oxlintrc.json packages apps/founder-review/app apps/founder-review/components apps/founder-review/lib apps/founder-review/scripts",
+    "dev": "yarn workspace radar dev",
+    "typecheck": "yarn workspace @boldcap/domain typecheck && yarn workspace @boldcap/research typecheck && yarn workspace @boldcap/scout typecheck && yarn workspace @boldcap/ingestion typecheck && yarn workspace radar typecheck",
+    "lint": "oxlint --deny-warnings -c .oxlintrc.json packages apps/radar/app apps/radar/components apps/radar/lib apps/radar/scripts",
     "check": "yarn typecheck && yarn lint"
   },
   "devDependencies": {

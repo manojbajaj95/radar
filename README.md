@@ -18,7 +18,7 @@ Boldcap’s standalone investment intelligence system. The current workflow disc
 
 Scout includes public profile links and publication affiliations in `people` when it can tie them to the source observation. The standard commands include available ORCIDs, OpenReview IDs, verified Hugging Face accounts, conference author records, and GitHub contributor links with evidence URLs. Coverage varies by source and edition. Radar ingestion matches GitHub, LinkedIn, and ORCID identifiers. It keeps other profile links with the observation.
 
-The local Next.js app in [apps/founder-review](apps/founder-review) reads the same SQLite database. Start it from the repository root with `npm run dev`, then open `http://127.0.0.1:3001`. The `/people` directory shows saved people, their status, and linked Scout evidence. `/founders` opens the same directory.
+The local Next.js app in [apps/radar](apps/radar) reads the same SQLite database. Start it from the repository root with `npm run dev`, then open `http://127.0.0.1:3001`. The `/people` directory shows saved people, their status, and linked Scout evidence. `/founders` opens the same directory.
 
 Open `/signals` to browse saved evidence by source and the UTC date Radar first saw it. Run Scout there to collect and ingest a source for the current day or a selected edition, depending on the source. `/settings/scout` lists the available sources and run options.
 
@@ -73,7 +73,7 @@ For fnm, use `fnm use` in place of `nvm use`. The root lockfile covers the activ
 
 Set `BETTER_AUTH_SECRET` to a stable random value of at least 32 characters in server configuration. For local use, put it in `.env.local`. Radar creates `radar-auth.sqlite` alongside the Radar database and uses it to store accounts and sessions.
 
-Create an account with `yarn workspace founder-review add-user <email> "<name>"`. In a terminal, the command prompts for the password without echoing it. Use a password of at least 12 characters and share it through a secure channel. Each person can sign in to the shared Radar workspace with their own account. Public registration is closed.
+Create an account with `yarn workspace radar add-user <email> "<name>"`. In a terminal, the command prompts for the password without echoing it. Use a password of at least 12 characters and share it through a secure channel. Each person can sign in to the shared Radar workspace with their own account. Public registration is closed.
 
 The browser and app API require a session. External MCP clients authenticate with OAuth access tokens issued for Radar MCP.
 

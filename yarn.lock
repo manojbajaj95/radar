@@ -3944,56 +3944,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"founder-review@workspace:apps/founder-review":
-  version: 0.0.0-use.local
-  resolution: "founder-review@workspace:apps/founder-review"
-  dependencies:
-    "@ai-sdk/openai-compatible": "npm:3.0.100"
-    "@ai-sdk/react": "npm:4.0.177"
-    "@base-ui/react": "npm:^1.9.0"
-    "@better-auth/core": "npm:1.7.29"
-    "@better-auth/mcp": "npm:1.7.29"
-    "@better-auth/oauth-provider": "npm:1.7.29"
-    "@better-auth/utils": "npm:0.5.1"
-    "@better-fetch/fetch": "npm:1.3.3"
-    "@boldcap/domain": "workspace:*"
-    "@boldcap/ingestion": "workspace:*"
-    "@boldcap/research": "workspace:*"
-    "@boldcap/scout": "workspace:*"
-    "@modelcontextprotocol/sdk": "npm:1.32.2"
-    "@openrouter/ai-sdk-provider": "npm:3.1.0"
-    "@streamdown/cjk": "npm:^1.0.5"
-    "@streamdown/code": "npm:^2.0.1"
-    "@streamdown/math": "npm:^1.0.4"
-    "@streamdown/mermaid": "npm:^1.0.4"
-    "@tailwindcss/turbopack": "npm:4.3.3"
-    "@types/node": "npm:26.6.6"
-    "@types/react": "npm:^19"
-    "@types/react-dom": "npm:^19"
-    ai: "npm:7.0.173"
-    better-auth: "npm:1.7.29"
-    better-call: "npm:1.4.6"
-    class-variance-authority: "npm:^0.7.1"
-    cn: "npm:^0.5.2"
-    jose: "npm:6.2.19"
-    kysely: "npm:0.29.9"
-    lucide-react: "npm:^1.76.0"
-    nanostores: "npm:1.5.5"
-    next: "npm:16.4.6"
-    pdf-parse: "npm:2.4.5"
-    react: "npm:19.3.1"
-    react-dom: "npm:19.3.1"
-    shadcn: "npm:^4.23.0"
-    shiki: "npm:^4.6.0"
-    streamdown: "npm:^2.8.0"
-    tailwindcss: "npm:4.3.3"
-    tw-animate-css: "npm:^1.4.0"
-    typescript: "npm:^5"
-    use-stick-to-bottom: "npm:^1.1.6"
-    zod: "npm:4.6.7"
-  languageName: unknown
-  linkType: soft
-
 "fresh@npm:^2.0.0":
   version: 2.0.0
   resolution: "fresh@npm:2.0.0"
@@ -6368,6 +6318,56 @@ __metadata:
   checksum: 10c0/900a93d3cdae3acd7d16f642c29a642aea32c2026446151f0778c62ac089d4b8e6c986811076e1ae180a694cedf077d453a11b58ff0a865629a4f82ab558e102
   languageName: node
   linkType: hard
+
+"radar@workspace:apps/radar":
+  version: 0.0.0-use.local
+  resolution: "radar@workspace:apps/radar"
+  dependencies:
+    "@ai-sdk/openai-compatible": "npm:3.0.100"
+    "@ai-sdk/react": "npm:4.0.177"
+    "@base-ui/react": "npm:^1.9.0"
+    "@better-auth/core": "npm:1.7.29"
+    "@better-auth/mcp": "npm:1.7.29"
+    "@better-auth/oauth-provider": "npm:1.7.29"
+    "@better-auth/utils": "npm:0.5.1"
+    "@better-fetch/fetch": "npm:1.3.3"
+    "@boldcap/domain": "workspace:*"
+    "@boldcap/ingestion": "workspace:*"
+    "@boldcap/research": "workspace:*"
+    "@boldcap/scout": "workspace:*"
+    "@modelcontextprotocol/sdk": "npm:1.32.2"
+    "@openrouter/ai-sdk-provider": "npm:3.1.0"
+    "@streamdown/cjk": "npm:^1.0.5"
+    "@streamdown/code": "npm:^2.0.1"
+    "@streamdown/math": "npm:^1.0.4"
+    "@streamdown/mermaid": "npm:^1.0.4"
+    "@tailwindcss/turbopack": "npm:4.3.3"
+    "@types/node": "npm:26.6.6"
+    "@types/react": "npm:^19"
+    "@types/react-dom": "npm:^19"
+    ai: "npm:7.0.173"
+    better-auth: "npm:1.7.29"
+    better-call: "npm:1.4.6"
+    class-variance-authority: "npm:^0.7.1"
+    cn: "npm:^0.5.2"
+    jose: "npm:6.2.19"
+    kysely: "npm:0.29.9"
+    lucide-react: "npm:^1.76.0"
+    nanostores: "npm:1.5.5"
+    next: "npm:16.4.6"
+    pdf-parse: "npm:2.4.5"
+    react: "npm:19.3.1"
+    react-dom: "npm:19.3.1"
+    shadcn: "npm:^4.23.0"
+    shiki: "npm:^4.6.0"
+    streamdown: "npm:^2.8.0"
+    tailwindcss: "npm:4.3.3"
+    tw-animate-css: "npm:^1.4.0"
+    typescript: "npm:^5"
+    use-stick-to-bottom: "npm:^1.1.6"
+    zod: "npm:4.6.7"
+  languageName: unknown
+  linkType: soft
 
 "range-parser@npm:^1.2.1":
   version: 1.3.0
