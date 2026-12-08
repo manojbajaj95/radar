@@ -1,15 +1,16 @@
-import { personStatusSchema } from "@boldcap/domain/person";
+import { humanReviewStatusSchema, personStatusSchema } from "@boldcap/domain/person";
 import { readPeoplePage } from "@boldcap/ingestion/people";
 import { ArrowLeft, ArrowRight, ChevronRight, UsersRound } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { HumanReviewForm } from "@/components/human-review-form";
 import { PeopleFilters } from "@/components/people-filters";
 import { PersonDialog } from "@/components/person-dialog";
 import { PersonProfileDetails, PersonStatusBadge, personStatusLabels } from "@/components/person-profile-details";
 import { RadarShell } from "@/components/radar-shell";
 import { buttonVariants } from "@/components/ui/button";
-import { peopleDateOptions, peopleHref, type PeopleDateFilter } from "@/lib/people-filters";
+import { humanReviewLabels, peopleDateOptions, peopleHref, type PeopleDateFilter } from "@/lib/people-filters";
 import { assertLocalRadarPage, radarDatabasePath } from "@/lib/server/radar-database";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +27,7 @@ const statusOptions = (["new", "all", "meet", "watch", "pass"] as const).map((va
 const indiaTimeZone = "Asia/Kolkata";
 const indiaOffsetMs = (5 * 60 + 30) * 60_000;
 const dateDisplay = new Intl.DateTimeFormat("en-IN", { timeZone: indiaTimeZone, dateStyle: "medium" });
+const reviewDateDisplay = new Intl.DateTimeFormat("en-IN", { timeZone: indiaTimeZone, dateStyle: "medium", timeStyle: "short" });
 
 function peopleDateRange(filter: PeopleDateFilter, now: Date) {
   if (filter === "all") return undefined;
@@ -48,10 +50,17 @@ export default async function People({ searchParams }: PageProps<"/people">) {
   const requestedPage = typeof filters.page === "string" && /^[1-9]\d*$/.test(filters.page) ? Number(filters.page) : 1;
   const status = personStatusSchema.safeParse(filters.status).data;
   const date = peopleDateOptions.find(({ value }) => value === filters.date)?.value ?? "all";
+  const humanReview = humanReviewStatusSchema.safeParse(filters.review).data;
+  const selection = { status, date, humanReview };
   const dateRange = peopleDateRange(date, new Date());
   const personId = typeof filters.person === "string" ? filters.person : undefined;
   const pageNumber = Number.isSafeInteger(requestedPage) ? requestedPage : 1;
-  const { databaseAvailable, items, page, pageCount, profile, total } = readPeoplePage(radarDatabasePath(), pageNumber, pageSize, personId, status, dateRange);
+  const { databaseAvailable, items, page, pageCount, profile, total, humanReviews } = readPeoplePage(
+    radarDatabasePath(), pageNumber, pageSize, personId, status, dateRange, humanReview,
+  );
+  const currentReview = humanReviews[0];
+  const reviewStatus = currentReview?.status ?? "needs_review";
+  const filtered = status || dateRange || humanReview;
   const first = (page - 1) * pageSize + 1;
   const count = new Intl.NumberFormat("en");
 
@@ -63,7 +72,7 @@ export default async function People({ searchParams }: PageProps<"/people">) {
           <p aria-live="polite" aria-atomic="true" className="text-sm text-muted-foreground tabular-nums">{count.format(total)} {total === 1 ? "person" : "people"}</p>
         </header>
 
-        <PeopleFilters filters={{ status, date }} statusOptions={statusOptions} />
+        <PeopleFilters filters={selection} statusOptions={statusOptions} />
 
         {items.length ? (
           <div className="overflow-x-auto rounded-xl border border-border bg-card">
@@ -73,6 +82,7 @@ export default async function People({ searchParams }: PageProps<"/people">) {
                 <tr>
                   <th scope="col" className="px-3 py-3 font-medium sm:px-5">Name</th>
                   <th scope="col" className="w-24 px-2 py-3 font-medium sm:w-32">Status</th>
+                  <th scope="col" className="whitespace-nowrap px-2 py-3 font-medium">Human review</th>
                   <th scope="col" className="whitespace-nowrap px-2 py-3 font-medium sm:w-36">Date Added</th>
                   <th scope="col" className="w-20 px-3 py-3 text-right font-medium sm:w-32 sm:px-5">Signals</th>
                 </tr>
@@ -83,7 +93,7 @@ export default async function People({ searchParams }: PageProps<"/people">) {
                     <th scope="row" className="p-0 text-sm font-medium">
                       <Link
                         id={`person-${person.id}`}
-                        href={peopleHref(page, status, date, person.id)}
+                        href={peopleHref(page, selection, person.id)}
                         scroll={false}
                         prefetch={false}
                         className="group/profile flex min-h-13 items-center gap-2 px-3 py-2 text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 sm:px-5"
@@ -93,6 +103,7 @@ export default async function People({ searchParams }: PageProps<"/people">) {
                       </Link>
                     </th>
                     <td className="px-2 py-2"><PersonStatusBadge status={person.status} /></td>
+                    <td className="whitespace-nowrap px-2 py-2 text-muted-foreground">{humanReviewLabels[person.humanReviewStatus]}</td>
                     <td className="whitespace-nowrap px-2 py-2 text-muted-foreground">
                       <time dateTime={person.createdAt}>{dateDisplay.format(new Date(person.createdAt))}</time>
                     </td>
@@ -108,12 +119,12 @@ export default async function People({ searchParams }: PageProps<"/people">) {
               {pageCount > 1 && (
                 <nav aria-label="People pagination" className="flex items-center gap-1">
                   {page > 1 && (
-                    <Link href={peopleHref(page - 1, status, date)} className={cn(buttonVariants({ variant: "ghost" }), "min-h-11")} aria-label="Previous page">
+                    <Link href={peopleHref(page - 1, selection)} className={cn(buttonVariants({ variant: "ghost" }), "min-h-11")} aria-label="Previous page">
                       <ArrowLeft aria-hidden="true" /> Previous
                     </Link>
                   )}
                   {page < pageCount && (
-                    <Link href={peopleHref(page + 1, status, date)} className={cn(buttonVariants({ variant: "ghost" }), "min-h-11")} aria-label="Next page">
+                    <Link href={peopleHref(page + 1, selection)} className={cn(buttonVariants({ variant: "ghost" }), "min-h-11")} aria-label="Next page">
                       Next <ArrowRight aria-hidden="true" />
                     </Link>
                   )}
@@ -125,11 +136,11 @@ export default async function People({ searchParams }: PageProps<"/people">) {
           <section className="rounded-xl border border-border bg-card px-5 py-10 sm:px-8">
             <UsersRound aria-hidden="true" className="mb-4 size-5 text-primary" />
             <h2 className="font-heading text-2xl">
-              {!databaseAvailable ? "No Radar database yet" : status || dateRange ? "No matching people" : "No people saved yet"}
+              {!databaseAvailable ? "No Radar database yet" : filtered ? "No matching people" : "No people saved yet"}
             </h2>
             <p className="mt-2 max-w-prose text-sm leading-relaxed text-muted-foreground">
               {!databaseAvailable ? "Run Scout ingestion to create the local database and start collecting people."
-                : status || dateRange ? "Choose a different status or date range to see more people."
+                : filtered ? "Choose different filters to see more people."
                 : "People appear here when Scout ingestion can link a signal observation to a known profile identifier."}
             </p>
           </section>
@@ -139,10 +150,31 @@ export default async function People({ searchParams }: PageProps<"/people">) {
           <PersonDialog
             key={personId}
             name={profile?.name ?? "Person not found"}
-            closeHref={peopleHref(page, status, date)}
+            closeHref={peopleHref(page, selection)}
             triggerId={profile ? `person-${profile.id}` : undefined}
+            actions={profile && (
+              <>
+                <Link href={`/chat?person=${encodeURIComponent(profile.id)}`} className={buttonVariants({ size: "lg", className: "min-h-11" })}>
+                  Research this person
+                </Link>
+                <HumanReviewForm personId={profile.id} status={reviewStatus} reviewId={currentReview?.id ?? null} />
+              </>
+            )}
           >
-            {profile ? <PersonProfileDetails profile={profile} /> : (
+            {profile ? (
+              <PersonProfileDetails profile={profile} reviewHistory={humanReviews.length > 0 && (
+                <details className="mt-3 text-sm text-muted-foreground">
+                  <summary className="cursor-pointer">Human review history</summary>
+                  <ul className="mt-2 space-y-1">
+                    {humanReviews.map((review) => (
+                      <li key={review.id}>
+                        {review.status === "seen" ? "Marked as seen" : "Reopened"} by {review.reviewerName} · <time dateTime={review.recordedAt}>{reviewDateDisplay.format(new Date(review.recordedAt))}</time>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )} />
+            ) : (
               <p className="mt-4 text-sm text-muted-foreground">This person could not be found in the current Radar database.</p>
             )}
           </PersonDialog>

@@ -70,7 +70,7 @@ export function mergeRadarPeople(path: string, keepId: string, duplicateId: stri
       duplicateEnrichment ? JSON.stringify(duplicateEnrichment) : null,
     );
     db.prepare('UPDATE person_merges SET person_id = ? WHERE person_id = ?').run(survivorId, duplicateId);
-    for (const table of ['person_identifiers', 'signal_people', 'founder_reviews', 'scout_author_enrichments', 'scout_exa_jobs', 'chat_threads']) {
+    for (const table of ['person_identifiers', 'signal_people', 'founder_reviews', 'scout_author_enrichments', 'scout_exa_jobs', 'chat_threads', 'human_reviews']) {
       db.prepare(`UPDATE ${table} SET person_id = ? WHERE person_id = ?`).run(survivorId, duplicateId);
     }
     if (duplicateEnrichment) {

@@ -5,10 +5,11 @@ import { useState, type ReactNode } from "react";
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 
-export function PersonDialog({ name, closeHref, triggerId, children }: {
+export function PersonDialog({ name, closeHref, triggerId, actions, children }: {
   name: string;
   closeHref: string;
   triggerId?: string;
+  actions?: ReactNode;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -26,6 +27,7 @@ export function PersonDialog({ name, closeHref, triggerId, children }: {
           {name}
         </DialogTitle>
         <DialogDescription className="sr-only">Saved profile details, sources, and the latest research brief.</DialogDescription>
+        {actions && <div className="mt-4 flex flex-wrap items-center gap-2">{actions}</div>}
         {children}
       </DialogContent>
     </Dialog>

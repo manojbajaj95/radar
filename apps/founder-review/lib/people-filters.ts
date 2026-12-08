@@ -1,4 +1,4 @@
-import type { PersonStatus } from "@boldcap/domain/person";
+import type { HumanReviewStatus, PersonStatus } from "@boldcap/domain/person";
 
 export const peopleDateOptions = [
   { value: "today", label: "Today" },
@@ -9,10 +9,15 @@ export const peopleDateOptions = [
 
 export type PeopleDateFilter = typeof peopleDateOptions[number]["value"];
 
-export function peopleHref(page: number, status: PersonStatus | undefined, date: PeopleDateFilter, personId?: string) {
+export const humanReviewLabels: Record<HumanReviewStatus, string> = { needs_review: "Needs review", seen: "Seen" };
+
+export type PeopleFilterSelection = { status?: PersonStatus; date: PeopleDateFilter; humanReview?: HumanReviewStatus };
+
+export function peopleHref(page: number, { status, date, humanReview }: PeopleFilterSelection, personId?: string) {
   const parameters = new URLSearchParams();
   if (status) parameters.set("status", status);
   if (date !== "all") parameters.set("date", date);
+  if (humanReview) parameters.set("review", humanReview);
   if (page > 1) parameters.set("page", String(page));
   if (personId) parameters.set("person", personId);
   return parameters.size ? `/people?${parameters}` : "/people";

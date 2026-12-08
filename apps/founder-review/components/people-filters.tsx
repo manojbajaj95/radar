@@ -1,25 +1,23 @@
 "use client";
 
-import type { PersonStatus } from "@boldcap/domain/person";
+import { humanReviewStatusSchema, type PersonStatus } from "@boldcap/domain/person";
 import { useRouter } from "next/navigation";
 import { startTransition, useOptimistic } from "react";
 
 import { NativeSelect } from "@/components/ui/native-field";
-import { peopleDateOptions, peopleHref, type PeopleDateFilter } from "@/lib/people-filters";
-
-type Filters = { status?: PersonStatus; date: PeopleDateFilter };
+import { humanReviewLabels, peopleDateOptions, peopleHref, type PeopleFilterSelection } from "@/lib/people-filters";
 
 export function PeopleFilters({ filters, statusOptions }: {
-  filters: Filters;
+  filters: PeopleFilterSelection;
   statusOptions: { value: PersonStatus | "all"; label: string }[];
 }) {
   const router = useRouter();
   const [selection, setSelection] = useOptimistic(filters);
 
-  function apply(next: Filters) {
+  function apply(next: PeopleFilterSelection) {
     startTransition(() => {
       setSelection(next);
-      router.push(peopleHref(1, next.status, next.date), { scroll: false });
+      router.push(peopleHref(1, next), { scroll: false });
     });
   }
 
@@ -32,6 +30,16 @@ export function PeopleFilters({ filters, statusOptions }: {
           apply({ ...selection, status: status === "all" ? undefined : status });
         }}>
           {statusOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+        </NativeSelect>
+      </label>
+      <label className="grid min-w-36 gap-1.5 text-sm font-medium">
+        Human review
+        <NativeSelect name="review" value={selection.humanReview ?? "all"} onChange={(event) => {
+          const humanReview = humanReviewStatusSchema.safeParse(event.target.value).data;
+          apply({ ...selection, humanReview });
+        }}>
+          <option value="all">All</option>
+          {humanReviewStatusSchema.options.map((value) => <option key={value} value={value}>{humanReviewLabels[value]}</option>)}
         </NativeSelect>
       </label>
       <label className="grid min-w-36 gap-1.5 text-sm font-medium">

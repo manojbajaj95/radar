@@ -3,11 +3,9 @@ import type { PersonProfile } from "@boldcap/ingestion/people";
 import { personIdentifierUrl, publicPersonIdentifier } from "@boldcap/ingestion/person-research";
 import { scoutSourceName } from "@boldcap/scout/source-catalog";
 import { ArrowUpRight, Globe } from "lucide-react";
-import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
 import { Assessment } from "@/components/assessment";
 import { ProfileCitations, profileCitationNumbers, sourceUrls } from "@/components/profile-citations";
 import { ResearchBrief, researchBriefSourceIds } from "@/components/research-brief";
@@ -135,7 +133,11 @@ function PersonEvidences({ profile, reviews, citationNumbers }: {
   );
 }
 
-export function PersonProfileDetails({ profile, inChat = false }: { profile: PersonProfile; inChat?: boolean }) {
+export function PersonProfileDetails({ profile, inChat = false, reviewHistory }: {
+  profile: PersonProfile;
+  inChat?: boolean;
+  reviewHistory?: ReactNode;
+}) {
   const currentBrief = profile.researchBrief;
   const briefLabel = inChat ? "Research brief" : "Latest research brief";
   const links = publicLinks(profile);
@@ -156,19 +158,13 @@ export function PersonProfileDetails({ profile, inChat = false }: { profile: Per
   const citeReview = (sources: Source[]) => inChat ? undefined : (ids: string[]) => cite(sourceUrls(sources, ids));
   return (
     <>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
-          <PersonStatusBadge status={profile.status} />
-          {profile.identifiers.length === 0 && <Badge variant="outline">Identity unverified</Badge>}
-          <span>Added <ProfileDate value={profile.createdAt} /></span>
-          {profile.updatedAt !== profile.createdAt && <span>Updated <ProfileDate value={profile.updatedAt} /></span>}
-        </div>
-        {!inChat && (
-          <Link href={`/chat?person=${encodeURIComponent(profile.id)}`} className={buttonVariants({ size: "lg", className: "min-h-11" })}>
-            Research this person
-          </Link>
-        )}
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
+        <PersonStatusBadge status={profile.status} />
+        {profile.identifiers.length === 0 && <Badge variant="outline">Identity unverified</Badge>}
+        <span>Added <ProfileDate value={profile.createdAt} /></span>
+        {profile.updatedAt !== profile.createdAt && <span>Updated <ProfileDate value={profile.updatedAt} /></span>}
       </div>
+      {reviewHistory}
       {profile.aliases.length > 0 && (
         <p className="mt-3 text-sm break-words text-muted-foreground">Aliases · {profile.aliases.join(", ")}</p>
       )}

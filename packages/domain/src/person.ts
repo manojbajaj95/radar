@@ -63,6 +63,9 @@ export const companyAffiliationSchema = z.object({
 }).refine(({ companyId, organizationName, title }) => !!(companyId || organizationName || title));
 
 export const personStatusSchema = z.enum(['new', 'pass', 'meet', 'watch']);
+export const humanReviewStatusSchema = z.enum(['needs_review', 'seen']);
+export type HumanReviewStatus = z.infer<typeof humanReviewStatusSchema>;
+export const humanReviewFeedbackMaxLength = 1000;
 
 export const personSchema = z.object({
   name: text,

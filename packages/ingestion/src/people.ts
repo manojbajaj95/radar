@@ -1,9 +1,12 @@
 import type { DatabaseSync } from "node:sqlite";
-import { personRecordSchema, personStatusSchema, type PersonRecord, type PersonStatus } from "@boldcap/domain/person";
+import {
+  humanReviewStatusSchema, personRecordSchema, personStatusSchema,
+  type HumanReviewStatus, type PersonRecord, type PersonStatus,
+} from "@boldcap/domain/person";
 import { researchBriefSchema, reviewSourceSchema, type ResearchBrief, type ReviewSource } from "@boldcap/domain/research-brief";
 import type { ExaPersonResearch } from "@boldcap/research/exa";
 import { z } from "zod";
-import { readRadarDatabase } from "./database.ts";
+import { assertRadarSchema, readRadarDatabase, writeRadarDatabase } from "./database.ts";
 import { peopleSearchStatement, readPeopleSearchResult } from "./people-search.ts";
 import { readPersonEnrichment } from "./person-research.ts";
 import { canonicalPersonId } from "./person-merges.ts";
@@ -12,11 +15,58 @@ type PersonListItem = {
   id: string;
   name: string;
   status: PersonStatus;
+  humanReviewStatus: HumanReviewStatus;
   createdAt: string;
   signalCount: number;
 };
 
 export type PeopleDateRange = { from: string; before: string };
+
+const humanReviewSchemaVersion = 14;
+
+type HumanReview = {
+  id: number;
+  status: HumanReviewStatus;
+  reviewerName: string;
+  recordedAt: string;
+};
+
+export function recordHumanReview(path: string, input: {
+  personId: string;
+  status: HumanReviewStatus;
+  expectedReviewId: number | null;
+  reviewerId: string;
+  reviewerName: string;
+  feedback: string;
+}) {
+  return writeRadarDatabase(path, (db) => {
+    const personId = canonicalPersonId(db, assertRadarSchema(db), input.personId);
+    if (!db.prepare("SELECT 1 FROM people WHERE id = ?").get(personId)) return "missing";
+
+    const latest = db.prepare("SELECT id, status FROM human_reviews WHERE person_id = ? ORDER BY id DESC LIMIT 1").get(personId);
+    if ((latest?.id ?? null) !== input.expectedReviewId || (latest?.status ?? "needs_review") === input.status) {
+      return "conflict";
+    }
+
+    const { lastInsertRowid } = db.prepare(`
+      INSERT INTO human_reviews (person_id, status, reviewer_id, reviewer_name, recorded_at)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(personId, input.status, input.reviewerId, input.reviewerName, new Date().toISOString());
+    db.prepare("INSERT INTO human_review_feedback (review_id, feedback) VALUES (?, ?)").run(lastInsertRowid, input.feedback);
+    return "saved";
+  });
+}
+
+function readHumanReviews(db: DatabaseSync, personId: string): HumanReview[] {
+  return db.prepare(`
+    SELECT id, status, reviewer_name, recorded_at FROM human_reviews WHERE person_id = ? ORDER BY id DESC
+  `).all(personId).map((row) => ({
+    id: Number(row.id),
+    status: humanReviewStatusSchema.parse(row.status),
+    reviewerName: String(row.reviewer_name),
+    recordedAt: String(row.recorded_at),
+  }));
+}
 
 const savedResearchBriefSchema = z.object({
   researchBrief: researchBriefSchema,
@@ -133,9 +183,14 @@ export function personProfileFromRows(
   };
 }
 
-export function peopleListQueries(status?: PersonStatus, dateRange?: PeopleDateRange) {
+export function peopleListQueries(
+  status?: PersonStatus, dateRange?: PeopleDateRange, humanReview?: HumanReviewStatus, hasHumanReviews = true,
+) {
   const conditions: string[] = [];
   const bindings: string[] = [];
+  const humanReviewStatus = hasHumanReviews ? `COALESCE((
+    SELECT human_reviews.status FROM human_reviews WHERE person_id = people.id ORDER BY id DESC LIMIT 1
+  ), 'needs_review')` : "'needs_review'";
   if (status) {
     conditions.push("status = ?");
     bindings.push(status);
@@ -144,12 +199,16 @@ export function peopleListQueries(status?: PersonStatus, dateRange?: PeopleDateR
     conditions.push("created_at >= ? AND created_at < ?");
     bindings.push(dateRange.from, dateRange.before);
   }
+  if (humanReview) {
+    conditions.push(`${humanReviewStatus} = ?`);
+    bindings.push(humanReview);
+  }
   const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
   return {
     bindings,
     countQuery: `SELECT COUNT(*) AS total FROM people ${where}`,
     pageQuery: `
-      SELECT id, name, status, created_at, (
+      SELECT id, name, status, ${humanReviewStatus} AS human_review_status, created_at, (
         SELECT COUNT(DISTINCT signal_url) FROM signal_people WHERE person_id = people.id
       ) AS signal_count
       FROM people
@@ -165,6 +224,7 @@ export function personListItem(row: Row): PersonListItem {
     id: String(row.id),
     name: String(row.name),
     status: personStatusSchema.parse(row.status),
+    humanReviewStatus: humanReviewStatusSchema.parse(row.human_review_status),
     createdAt: String(row.created_at),
     signalCount: Number(row.signal_count),
   };
@@ -176,6 +236,7 @@ export function readPersonProfileForReview(path: string, personId: string, revie
 
 export function readPeoplePage(
   path: string, requestedPage: number, pageSize: number, personId?: string, status?: PersonStatus, dateRange?: PeopleDateRange,
+  humanReview?: HumanReviewStatus,
 ): {
   databaseAvailable: boolean;
   page: number;
@@ -183,17 +244,20 @@ export function readPeoplePage(
   total: number;
   items: PersonListItem[];
   profile: PersonProfile | null;
+  humanReviews: HumanReview[];
 } {
   if (!Number.isSafeInteger(requestedPage) || requestedPage < 1 || !Number.isSafeInteger(pageSize) || pageSize < 1) {
     throw new RangeError("Page and page size must be positive integers.");
   }
-  const { bindings, countQuery, pageQuery } = peopleListQueries(status, dateRange);
   return readRadarDatabase(path, (db, version) => {
+    const hasHumanReviews = version >= humanReviewSchemaVersion;
+    const { bindings, countQuery, pageQuery } = peopleListQueries(status, dateRange, humanReview, hasHumanReviews);
     const total = Number(db.prepare(countQuery).get(...bindings)?.total);
     const pageCount = Math.max(1, Math.ceil(total / pageSize));
     const page = Math.min(requestedPage, pageCount);
     const items = db.prepare(pageQuery).all(...bindings, pageSize, (page - 1) * pageSize).map(personListItem);
     const profile = personId ? readProfile(db, personId, version) : null;
-    return { databaseAvailable: true, page, pageCount, total, items, profile };
-  }) ?? { databaseAvailable: false, page: 1, pageCount: 1, total: 0, items: [], profile: null };
+    const humanReviews = profile && hasHumanReviews ? readHumanReviews(db, profile.id) : [];
+    return { databaseAvailable: true, page, pageCount, total, items, profile, humanReviews };
+  }) ?? { databaseAvailable: false, page: 1, pageCount: 1, total: 0, items: [], profile: null, humanReviews: [] };
 }
