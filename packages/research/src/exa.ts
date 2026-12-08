@@ -9,7 +9,39 @@ export type AuthorResearchInput = {
   occurredAt?: string;
   otherObservedPeople: string[];
   knownProfileUrls?: string[];
+  sourceProfileUrls?: string[];
+  sourceEvidenceUrls?: string[];
+  sourceAffiliations?: string[];
 };
+
+export const scoutPeopleSearchSchema = z.object({
+  kind: z.literal("people-search"),
+  results: z.array(z.object({
+    url: z.httpUrl(),
+    title: z.string().nullish(),
+    highlights: z.array(z.string()).nullish(),
+  })),
+});
+export type ScoutPeopleSearch = z.infer<typeof scoutPeopleSearchSchema>;
+
+export async function searchScoutPeople(input: AuthorResearchInput, apiKey: string): Promise<ScoutPeopleSearch> {
+  const response = await fetch("https://api.exa.ai/search", {
+    method: "POST",
+    headers: { "x-api-key": apiKey, "content-type": "application/json" },
+    redirect: "error",
+    signal: AbortSignal.timeout(15_000),
+    body: JSON.stringify({
+      type: "lite",
+      category: "people",
+      query: `Find the public profile of ${input.name}, the person associated with this Scout evidence: ${JSON.stringify(input)}`,
+      numResults: 6,
+      contents: { highlights: { maxCharacters: 2_000 } },
+    }),
+  });
+  if (!response.ok) throw new Error(`Exa People Search returned HTTP ${response.status}.`);
+  const { results } = scoutPeopleSearchSchema.omit({ kind: true }).parse(await response.json());
+  return { kind: "people-search", results };
+}
 
 const fields = {
   identityEvidence: "Explain the strongest evidence connecting a public profile to this specific author and signal. If inconclusive, explain the gap.",

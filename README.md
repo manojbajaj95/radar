@@ -54,7 +54,7 @@ yarn workspace @boldcap/ingestion review --limit 10
 
 For discovery only, run the source in `@boldcap/scout` to emit JSON. To import a saved batch, pass a JSON file or pipe Scout output to `@boldcap/ingestion ingest`. It saves the observations and queues the same identity and enrichment workflow. Pass `--db path` to select another database.
 
-Each observation goes through match, enrich, match again, and save. Radar matches known GitHub, LinkedIn, ORCID, and publisher-verified Hugging Face accounts. It reuses current enrichment when available and researches name-only observations using the originating work. A match links the signal to an existing Person. An unmatched observation can create a provisional profile after research. Use `review --signal <url>` to inspect pending observations and identity conflicts. Use `scout-hf-claims <date> --limit 3` to backfill verified Hugging Face account IDs for an existing edition in a bounded batch.
+Each observation goes through match, enrich, match again, and save. Radar matches known GitHub, LinkedIn, ORCID, and publisher-verified Hugging Face accounts. It reuses current enrichment when available. For fresh enrichment, Scout uses Exa Lite People Search with the originating signal and available source evidence. A match links the signal to an existing Person. A new Person needs at least one corroborated identifier. Unresolved observations stay on the signal. Use `review --signal <url>` to inspect pending observations and identity conflicts. Use `scout-hf-claims <date> --limit 3` to backfill verified Hugging Face account IDs for an existing edition in a bounded batch.
 
 ## Development setup
 

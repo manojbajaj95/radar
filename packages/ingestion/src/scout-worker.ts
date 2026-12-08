@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { personRecordSchema, personSchema } from "@boldcap/domain/person";
 import type { SignalWithPeople } from "@boldcap/domain/signal";
-import { exaPersonResearchSchema, researchScoutAuthor } from "@boldcap/research/exa";
+import { exaPersonResearchSchema, scoutPeopleSearchSchema, type AuthorResearchInput, type ScoutPeopleSearch } from "@boldcap/research/exa";
+import { z } from "zod";
 import { assertRadarSchema, readRadarDatabase, writeRadarDatabase } from "./database.ts";
 import { conflictingHuggingFaceOwner, identifierOwnerQuery, identifierOwners, personIdentifierUrl, profileIdentifiers, verifiedHuggingFaceIdentifiers } from "./person-identifiers.ts";
 import { readHuggingFaceEdition } from "@boldcap/scout/hugging-face-papers";
@@ -11,14 +12,16 @@ import {
   claimScoutJob, completeScoutJob, enqueueScoutJob, reserveScoutResearch, retryScoutJob, withScoutJobClaim, type ClaimedScoutJob,
 } from "./scout-jobs.ts";
 import { saveScoutResults } from "./scout-ingestion.ts";
+import { scoutPeopleLinks } from "./scout-people-matches.ts";
 import { collectScoutRun, resolveRun, ScoutRunError } from "./scout-run.ts";
 
-type Research = Awaited<ReturnType<typeof researchScoutAuthor>>;
+const researchCheckpointSchema = z.union([scoutPeopleSearchSchema, exaPersonResearchSchema]);
+type Research = z.infer<typeof researchCheckpointSchema>;
 type EnrichInput = Extract<ClaimedScoutJob["input"], { kind: "enrich_profile" }>;
 const refreshIntervalMs = 30 * 24 * 60 * 60 * 1_000;
 type WorkerOptions = {
   collect: (source: string, option?: string) => ReturnType<typeof collectScoutRun>;
-  research?: (input: Parameters<typeof researchScoutAuthor>[0]) => ReturnType<typeof researchScoutAuthor>;
+  research?: (input: AuthorResearchInput) => Promise<ScoutPeopleSearch>;
   dailyResearchLimit?: number;
 };
 
@@ -107,7 +110,10 @@ export function queueScoutBackfill(path: string, limit: number) {
 function readObservation(db: DatabaseSync, { url, observationKey }: EnrichInput) {
   const row = db.prepare(`
     SELECT p.person_id, p.observed_profile_json, p.resolution_status, s.source, s.title, s.occurred_at,
-      json_extract(s.extra_json, '$.paperId') AS paper_id
+      json_extract(s.extra_json, '$.paperId') AS paper_id, EXISTS (
+        SELECT 1 FROM signal_people peer WHERE peer.signal_url = p.signal_url AND peer.observation_key <> p.observation_key
+        AND json_extract(peer.observed_profile_json, '$.name') = json_extract(p.observed_profile_json, '$.name') COLLATE NOCASE
+      ) AS duplicate_name
     FROM signal_people p JOIN signals s ON s.url = p.signal_url
     WHERE p.signal_url = ? AND p.observation_key = ?
   `).get(url, observationKey);
@@ -119,6 +125,7 @@ function readObservation(db: DatabaseSync, { url, observationKey }: EnrichInput)
     source: String(row.source),
     title: String(row.title),
     paperId: typeof row.paper_id === "string" ? row.paper_id : undefined,
+    duplicateName: row.duplicate_name === 1,
     occurredAt: typeof row.occurred_at === "string" ? row.occurred_at : undefined,
   };
 }
@@ -155,10 +162,16 @@ function researchInput(db: DatabaseSync, version: number, input: EnrichInput) {
     SELECT DISTINCT json_extract(observed_profile_json, '$.name') AS name
     FROM signal_people WHERE signal_url = ? AND observation_key <> ? LIMIT 7
   `).all(input.url, input.observationKey).map(({ name }) => String(name)).filter((name) => name !== observation.person.name);
-  const clues: Parameters<typeof researchScoutAuthor>[0] = {
+  const sourceLinks = observation.person.links ?? [];
+  const affiliations = observation.person.companyAffiliations ?? [];
+  const sourceProfileUrls = [...new Set(sourceLinks.map(({ url }) => url))];
+  const clues: AuthorResearchInput = {
     url: input.url, name: observation.person.name, title: observation.title,
-    source: observation.source, occurredAt: observation.occurredAt,
-    knownProfileUrls: [...new Set([...profiles, ...(observation.person.links ?? []).map(({ url }) => url)])],
+    source: observation.source, occurredAt: observation.occurredAt, paperId: observation.paperId,
+    knownProfileUrls: [...new Set([...profiles, ...sourceProfileUrls])],
+    sourceProfileUrls,
+    sourceEvidenceUrls: [...new Set([...sourceLinks, ...affiliations].flatMap(({ evidenceUrls }) => evidenceUrls))],
+    sourceAffiliations: [...new Set(affiliations.flatMap(({ organizationName }) => organizationName ?? []))],
     otherObservedPeople: others.slice(0, 6),
   };
   return { cached, clues };
@@ -167,7 +180,10 @@ function researchInput(db: DatabaseSync, version: number, input: EnrichInput) {
 function applyProfile(db: DatabaseSync, input: EnrichInput, research: Research) {
   const observation = readObservation(db, input);
   const sourceLinks = (observation.person.links ?? []).filter((link) => verifiedHuggingFaceIdentifiers(link).length);
-  const researchedLinks = corroboratedProfiles(research);
+  const deepResearch = "kind" in research ? undefined : research;
+  const researchedLinks = "kind" in research
+    ? scoutPeopleLinks(research, observation.person, input.url, observation.duplicateName)
+    : corroboratedProfiles(research);
   const links = [...researchedLinks.filter(({ kind }) => kind !== "hugging-face"), ...sourceLinks];
   const identifiers = profileIdentifiers({
     ...observation.person, links: [...(observation.person.links ?? []), ...links],
@@ -182,6 +198,7 @@ function applyProfile(db: DatabaseSync, input: EnrichInput, research: Research) 
   }
 
   const existing = matches[0];
+  if (!existing && !identifiers.length) return { outcome: "unresolved", personId: null };
   const id = existing ?? randomUUID();
   const now = new Date().toISOString();
   if (!existing) {
@@ -200,11 +217,11 @@ function applyProfile(db: DatabaseSync, input: EnrichInput, research: Research) 
   if (links.length) {
     const row = db.prepare("SELECT name, summary, profile_json FROM people WHERE id = ?").get(id)!;
     const { name, summary, profile_json } = row;
-    const supported = research.exaIdentityStatus === "matched" && researchedLinks.some(({ url, kind }) =>
+    const supported = deepResearch?.exaIdentityStatus === "matched" && researchedLinks.some(({ url, kind }) =>
       kind !== "hugging-face" || sourceLinks.some((link) => link.url.toLowerCase() === url.toLowerCase()) ||
         owners.has(id) && db.prepare("SELECT 1 FROM person_identifiers WHERE person_id = ? AND kind = 'hugging-face' AND value = ?")
           .get(id, new URL(url).pathname.slice(1).toLowerCase()));
-    const findings = supported ? research : { ...research, findings: [] };
+    const findings = supported ? deepResearch : { exaIdentityStatus: "unresolved" as const, findings: [] };
     const updated = mergeEnrichedProfile(id, { name, summary, profile_json }, findings, links, now);
     if (updated) db.prepare("UPDATE people SET summary = ?, profile_json = ?, updated_at = ? WHERE id = ?")
       .run(updated.summary, updated.profileJson, now, id);
@@ -214,12 +231,12 @@ function applyProfile(db: DatabaseSync, input: EnrichInput, research: Research) 
       ON CONFLICT(person_id) DO UPDATE SET status = 'completed', claim_id = excluded.claim_id,
         requested_at = excluded.requested_at, finished_at = excluded.finished_at, result_json = excluded.result_json
       WHERE person_exa_enrichments.status = 'failed' OR (? AND person_exa_enrichments.status = 'completed')
-    `).run(id, randomUUID(), now, now, JSON.stringify(research), Number(input.refresh || refreshDue(db, id)));
+    `).run(id, randomUUID(), now, now, JSON.stringify(deepResearch), Number(input.refresh || refreshDue(db, id)));
   }
   db.prepare(`
     UPDATE signal_people SET person_id = ?, resolution_status = 'linked' WHERE signal_url = ? AND observation_key = ?
   `).run(id, input.url, input.observationKey);
-  return { outcome: existing ? "linked" : "created", personId: id, identity: identifiers.length ? "identified" : "provisional" };
+  return { outcome: existing ? "linked" : "created", personId: id };
 }
 
 export async function backfillHuggingFaceClaims(path: string, date: string, limit: number) {
@@ -256,7 +273,7 @@ export async function backfillHuggingFaceClaims(path: string, date: string, limi
           db.prepare('UPDATE signal_people SET observed_profile_json = ? WHERE signal_url = ? AND observation_key = ?')
             .run(JSON.stringify(person), url, observationKey);
           report.updated++;
-          const research = exaPersonResearchSchema.safeParse(row.checkpoint_json ? JSON.parse(String(row.checkpoint_json)) : null);
+          const research = researchCheckpointSchema.safeParse(row.checkpoint_json ? JSON.parse(String(row.checkpoint_json)) : null);
           if (research.success && row.status === 'completed') {
             const result = applyProfile(db, { kind: 'enrich_profile', url, observationKey }, research.data);
             db.prepare('UPDATE scout_jobs SET result_json = ? WHERE id = ?').run(JSON.stringify(result), row.job_id);
@@ -301,7 +318,7 @@ export async function processScoutJob(path: string, options: WorkerOptions) {
 
     let research: Research;
     if (job.checkpoint !== undefined) {
-      research = exaPersonResearchSchema.parse(job.checkpoint);
+      research = researchCheckpointSchema.parse(job.checkpoint);
     } else {
       const prepared = readRadarDatabase(path, (db, version) => researchInput(db, version, input))!;
       if (prepared.cached) research = prepared.cached;

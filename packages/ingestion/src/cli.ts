@@ -4,7 +4,7 @@ import { loadEnvFile } from "node:process";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { signalWithPeopleSchema } from "@boldcap/domain/signal";
-import { researchScoutAuthor } from "@boldcap/research/exa";
+import { researchScoutAuthor, searchScoutPeople } from "@boldcap/research/exa";
 import { z } from "zod";
 import { linkConferenceOrcidAuthors } from "./conference-orcid-links.ts";
 import { linkNeuripsAuthors } from "./neurips-author-links.ts";
@@ -114,7 +114,7 @@ try {
       }
       const result = await processScoutJob(db, {
         collect: (source, option) => collectScoutRun(resolveRun(source, option), root),
-        research: apiKey ? (input) => researchScoutAuthor(input, apiKey) : undefined,
+        research: apiKey ? (input) => searchScoutPeople(input, apiKey) : undefined,
         dailyResearchLimit,
       });
       if (result) console.log(JSON.stringify(result));
