@@ -67,7 +67,7 @@ function publicLinks(profile: PersonProfile) {
     links.set(key, { ...link, kind: identifier?.kind ?? link.kind });
   }
   for (const { kind, value } of profile.identifiers) {
-    if (kind !== "github" && kind !== "linkedin" && kind !== "orcid") continue;
+    if (kind !== "github" && kind !== "linkedin" && kind !== "orcid" && kind !== "hugging-face") continue;
     const url = personIdentifierUrl(kind, value);
     if (url && !links.has(url)) links.set(url, { kind, url, evidenceUrls: [] });
   }
@@ -159,6 +159,7 @@ export function PersonProfileDetails({ profile, inChat = false }: { profile: Per
       <div className="mt-3 flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
           <PersonStatusBadge status={profile.status} />
+          {profile.identifiers.length === 0 && <Badge variant="outline">Identity unverified</Badge>}
           <span>Added <ProfileDate value={profile.createdAt} /></span>
           {profile.updatedAt !== profile.createdAt && <span>Updated <ProfileDate value={profile.updatedAt} /></span>}
         </div>

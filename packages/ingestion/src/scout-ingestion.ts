@@ -5,7 +5,7 @@ import { personRecordSchema, personSchema } from "@boldcap/domain/person";
 import type { SignalWithPeople } from "@boldcap/domain/signal";
 
 import { assertRadarSchema, writeRadarDatabase } from "./database.ts";
-import { identifierOwnerQuery, identifierOwners, profileIdentifiers } from "./person-identifiers.ts";
+import { conflictingHuggingFaceOwner, identifierOwnerQuery, identifierOwners, profileIdentifiers } from "./person-identifiers.ts";
 
 import { observationColumns, observationUpsert, scoutObservations, scoutSignalValues, signalColumns, signalUpsert } from "./scout-records.ts";
 
@@ -34,7 +34,9 @@ export function ingestScoutResults(path: string, results: SignalWithPeople[]) {
   return writeRadarDatabase(path, (db) => saveScoutResults(db, results));
 }
 
-export function saveScoutResults(db: DatabaseSync, results: SignalWithPeople[]) {
+export function saveScoutResults(db: DatabaseSync, results: SignalWithPeople[], options?: {
+  onObservation: (url: string, key: string) => void;
+}) {
   const statements = prepareIngestion(db);
   const report = { signals: results.length, observations: 0, peopleCreated: 0, linked: 0, unresolved: 0, conflicts: 0 };
   for (const { signal, people } of results) {
@@ -45,12 +47,14 @@ export function saveScoutResults(db: DatabaseSync, results: SignalWithPeople[]) 
       const existingPersonId = statements.findObservation.get(signal.url, observationKey)?.person_id;
       let personId = typeof existingPersonId === "string" ? existingPersonId : null;
       let resolutionStatus = "linked";
-      if (!personId) {
+      if (!personId && options) {
+        resolutionStatus = "unresolved";
+      } else if (!personId) {
         const identifiers = profileIdentifiers(person, signal.url);
         const matches = identifierOwners(identifiers, statements.findIdentifier);
         if (!identifiers.length) {
           resolutionStatus = "unresolved";
-        } else if (matches.size > 1) {
+        } else if (matches.size > 1 || conflictingHuggingFaceOwner(db, identifiers)) {
           resolutionStatus = "conflict";
         } else {
           personId = matches.keys().next().value ?? null;
@@ -66,6 +70,7 @@ export function saveScoutResults(db: DatabaseSync, results: SignalWithPeople[]) 
         }
       }
       statements.saveObservation.run(signal.url, observationKey, profileJson, personId, resolutionStatus, seenAt, seenAt);
+      options?.onObservation(signal.url, observationKey);
       report.observations++;
       if (resolutionStatus === "linked") report.linked++;
       else if (resolutionStatus === "unresolved") report.unresolved++;

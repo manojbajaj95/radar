@@ -7,7 +7,7 @@ import { collectHuggingFacePapers } from "@boldcap/scout/hugging-face-papers";
 import { collectTrendshift } from "@boldcap/scout/trendshift";
 
 import { assertLocal, failure, RequestError } from "@/lib/server/request";
-import { runScout } from "@/lib/server/scout-run";
+import { runScout, scoutRunStatus } from "@/lib/server/scout-run";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -15,7 +15,7 @@ export const maxDuration = 300;
 export async function POST(request: Request) {
   try {
     assertLocal(request);
-    return Response.json(await runScout(request));
+    return Response.json(await runScout(request), { status: 202 });
   } catch (error) {
     return failure(error, "Could not run Scout. Try again.");
   }
@@ -25,6 +25,8 @@ export async function GET(request: Request) {
   try {
     assertLocal(request, true);
     const parameters = new URL(request.url).searchParams;
+    const jobId = parameters.get("job");
+    if (jobId !== null) return Response.json(scoutRunStatus(jobId), { headers: { "Cache-Control": "no-store" } });
     const source = parameters.get("source") ?? "github-trending";
     if (source === "arxiv") {
       const categories = parameters.getAll("category");

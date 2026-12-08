@@ -18,14 +18,11 @@ export const signalCountQuery = `SELECT COUNT(*) AS total FROM signals ${where}`
 export const signalSourcesQuery = "SELECT DISTINCT source FROM signals ORDER BY source";
 export const signalPageQuery = `
   SELECT url, source, title, occurred_at, first_seen_at,
-    (SELECT COUNT(DISTINCT person_id) FROM signal_people WHERE signal_url = signals.url) AS linked_count,
-    (SELECT COUNT(*) FROM signal_people WHERE signal_url = signals.url AND resolution_status = 'unresolved') AS unresolved_count,
-    (SELECT COUNT(*) FROM signal_people WHERE signal_url = signals.url AND resolution_status = 'conflict') AS conflict_count,
     (SELECT json_group_array(json_object('id', id, 'name', name)) FROM (
       SELECT DISTINCT people.id, people.name
       FROM signal_people JOIN people ON people.id = signal_people.person_id
       WHERE signal_people.signal_url = signals.url
-      ORDER BY people.name COLLATE NOCASE, people.id LIMIT 3
+      ORDER BY people.name COLLATE NOCASE, people.id
     )) AS people_json,
     (SELECT json_group_array(name) FROM (
       SELECT DISTINCT json_extract(observed_profile_json, '$.name') AS name
@@ -44,9 +41,6 @@ export function signalListItem(row: Record<string, unknown>) {
     title: String(row.title),
     occurredAt: typeof row.occurred_at === "string" ? row.occurred_at : null,
     firstSeenAt: String(row.first_seen_at),
-    linkedCount: Number(row.linked_count),
-    unresolvedCount: Number(row.unresolved_count),
-    conflictCount: Number(row.conflict_count),
     people: JSON.parse(String(row.people_json)) as { id: string; name: string }[],
     observedNames: observedNames.filter((name): name is string => typeof name === "string" && name !== ""),
   };

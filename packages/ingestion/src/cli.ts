@@ -8,14 +8,26 @@ import { researchScoutAuthor } from "@boldcap/research/exa";
 import { z } from "zod";
 import { linkConferenceOrcidAuthors } from "./conference-orcid-links.ts";
 import { linkNeuripsAuthors } from "./neurips-author-links.ts";
-import { ingestScoutResults, scoutReviewQueue } from "./scout-ingestion.ts";
-import { runAndIngestScout } from "./scout-run.ts";
+import { scoutReviewQueue } from "./scout-ingestion.ts";
+import { collectScoutRun, resolveRun } from "./scout-run.ts";
+import { setTimeout as delay } from "node:timers/promises";
+import { listScoutJobs, requeueFailedScoutJob } from "./scout-jobs.ts";
+import { backfillHuggingFaceClaims, processScoutJob, queueScoutBackfill, queueScoutCollection, queueScoutObservations } from "./scout-worker.ts";
+import { queueDailyScout } from "./scout-schedule.ts";
+import { mergeRadarPeople } from "./person-merges.ts";
 import { runScoutFollowUp } from "./scout-follow-up.ts";
 import { previewScoutEnrichment, readHuggingFaceEdition } from "./scout-enrichment.ts";
 import { enrichmentBatchSchema, reviewedProfileLinksSchema, saveScoutEnrichment } from "./scout-enrichment-store.ts";
 
 const usage = `Usage:
   yarn workspace @boldcap/ingestion scout-run <source> [option] [--db path]
+  yarn workspace @boldcap/ingestion scout-enqueue <source> [option] [--db path]
+  yarn workspace @boldcap/ingestion scout-worker [--once] [--db path]
+  yarn workspace @boldcap/ingestion scout-jobs [--db path]
+  yarn workspace @boldcap/ingestion scout-backfill [--limit 100] [--db path]
+  yarn workspace @boldcap/ingestion scout-hf-claims <date> [--limit 3] [--db path]
+  yarn workspace @boldcap/ingestion scout-retry <job-id> [--db path]
+  yarn workspace @boldcap/ingestion merge-people <survivor-id> <duplicate-id> --evidence <url> [--db path]
   yarn workspace @boldcap/ingestion follow-up --signal url [--limit 3] [--dry-run] [--reviewed profiles.json] [--retry] [--db path]
   yarn workspace @boldcap/ingestion link-iclr-authors <evidence.json> [--db path]
   yarn workspace @boldcap/ingestion link-icml-authors <evidence.json> [--seed] [--db path]
@@ -36,10 +48,14 @@ async function readPipedInput() {
   return chunks.join("");
 }
 
-function exaKey() {
+function configuredExaKey() {
   const envFile = fileURLToPath(new URL("../../../.env.local", import.meta.url));
   if (existsSync(envFile)) loadEnvFile(envFile);
-  const apiKey = process.env.EXA_API_KEY?.trim();
+  return process.env.EXA_API_KEY?.trim();
+}
+
+function exaKey() {
+  const apiKey = configuredExaKey();
   if (!apiKey) throw new Error("Set EXA_API_KEY in the repository .env.local or the shell environment.");
   return apiKey;
 }
@@ -49,16 +65,62 @@ try {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     db: { type: "string" }, limit: { type: "string" }, signal: { type: "string" },
     edition: { type: "string" }, reviewed: { type: "string" }, seed: { type: "boolean" }, help: { type: "boolean" },
-    "dry-run": { type: "boolean" }, retry: { type: "boolean" },
+    evidence: { type: "string" },
+    "dry-run": { type: "boolean" }, retry: { type: "boolean" }, once: { type: "boolean" },
   } });
   const cwd = process.env.INIT_CWD ?? process.cwd();
   const root = fileURLToPath(new URL("../../../", import.meta.url));
-  const db = values.db ? resolve(cwd, values.db) : resolve(root, ".local/radar.sqlite");
+  const db = values.db ? resolve(cwd, values.db) : resolve(root, process.env.RADAR_DB_PATH || ".local/radar.sqlite");
 
   if (values.seed && action !== "link-icml-authors") throw new Error("--seed is available only with link-icml-authors.");
   if ((values["dry-run"] || values.retry) && action !== "follow-up") throw new Error("Use --dry-run and --retry with follow-up.");
+  if (values.once && action !== "scout-worker") throw new Error("Use --once with scout-worker.");
+  if (values.evidence && action !== "merge-people") throw new Error("Use --evidence with merge-people.");
   if (values.help) {
     console.log(usage);
+  } else if ((action === "scout-enqueue" || action === "scout-run") && positionals.length >= 1 && positionals.length <= 2 && !values.limit && !values.signal && !values.edition && !values.reviewed) {
+    console.log(JSON.stringify(queueScoutCollection(db, positionals[0], positionals[1]), null, 2));
+  } else if (action === "scout-jobs" && !positionals.length && !values.limit && !values.signal && !values.edition && !values.reviewed) {
+    console.log(JSON.stringify(listScoutJobs(db), null, 2));
+  } else if (action === "scout-backfill" && !positionals.length && !values.signal && !values.edition && !values.reviewed) {
+    const limit = Number(values.limit ?? 100);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1_000) throw new Error("The backfill limit must be 1–1000.");
+    console.log(JSON.stringify(queueScoutBackfill(db, limit), null, 2));
+  } else if (action === "scout-hf-claims" && positionals.length === 1 && !values.signal && !values.edition && !values.reviewed) {
+    const edition = z.iso.date().parse(positionals[0]);
+    console.log(JSON.stringify(await backfillHuggingFaceClaims(db, edition, Number(values.limit ?? 3)), null, 2));
+  } else if (action === "scout-retry" && positionals.length === 1 && !values.limit && !values.signal && !values.edition && !values.reviewed) {
+    if (!requeueFailedScoutJob(db, positionals[0])) throw new Error("Scout job was not found or is not failed.");
+    console.log(JSON.stringify({ id: positionals[0], status: "queued" }));
+  } else if (action === "merge-people" && positionals.length === 2 && values.evidence && !values.limit && !values.signal && !values.edition && !values.reviewed) {
+    console.log(JSON.stringify(mergeRadarPeople(db, positionals[0], positionals[1], values.evidence), null, 2));
+  } else if (action === "scout-worker" && !positionals.length && !values.limit && !values.signal && !values.edition && !values.reviewed) {
+    const apiKey = configuredExaKey();
+    const dailyResearchLimit = Number(process.env.RADAR_SCOUT_EXA_DAILY_LIMIT ?? 100);
+    if (!Number.isSafeInteger(dailyResearchLimit) || dailyResearchLimit < 0) {
+      throw new Error("RADAR_SCOUT_EXA_DAILY_LIMIT must be a nonnegative integer.");
+    }
+    if (!apiKey) console.error("EXA_API_KEY is unset. Collection can run while new enrichment waits.");
+    const scheduled = process.env.RADAR_SCOUT_SCHEDULE === "1";
+    let scheduledDay = "";
+    let stopping = false;
+    for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => { stopping = true; });
+    while (!stopping) {
+      const now = new Date();
+      const day = now.toISOString().slice(0, 10);
+      if (scheduled && scheduledDay !== day) {
+        queueDailyScout(db, now);
+        scheduledDay = day;
+      }
+      const result = await processScoutJob(db, {
+        collect: (source, option) => collectScoutRun(resolveRun(source, option), root),
+        research: apiKey ? (input) => researchScoutAuthor(input, apiKey) : undefined,
+        dailyResearchLimit,
+      });
+      if (result) console.log(JSON.stringify(result));
+      if (values.once) break;
+      if (!result && !stopping) await delay(2_000);
+    }
   } else if (action === "follow-up" && values.signal && !positionals.length && !values.edition) {
     const limit = Number(values.limit ?? 3);
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 25) throw new Error("The follow-up limit must be 1–25.");
@@ -79,10 +141,6 @@ try {
       ? linkNeuripsAuthors(db, input)
       : linkConferenceOrcidAuthors(db, action === "link-iclr-authors" ? "iclr" : "icml", input, values.seed);
     console.log(JSON.stringify({ db, ...report }, null, 2));
-  } else if (action === "scout-run" && positionals.length >= 1 && positionals.length <= 2 && !values.limit && !values.signal && !values.edition && !values.reviewed) {
-    const [source, option] = positionals;
-    const outcome = await runAndIngestScout(db, root, source, option);
-    console.log(JSON.stringify({ db, ...outcome }, null, 2));
   } else if (action === "ingest" && positionals.length <= 1 && !values.limit && !values.signal && !values.edition && !values.reviewed) {
     if (!positionals[0] && process.stdin.isTTY) throw new Error(usage);
     const input = positionals[0] ? readFileSync(resolve(cwd, positionals[0]), "utf8") : await readPipedInput();
@@ -92,7 +150,7 @@ try {
       const issue = results.error.issues[0];
       throw new Error(`Invalid Scout JSON at ${issue.path.join(".") || "input"}. ${issue.message}`);
     }
-    console.log(JSON.stringify({ db, ...ingestScoutResults(db, results.data) }, null, 2));
+    console.log(JSON.stringify({ db, ...queueScoutObservations(db, results.data) }, null, 2));
   } else if (action === "review" && !positionals.length && !values.edition && !values.reviewed) {
     const limit = Number(values.limit ?? 25);
     if (!Number.isSafeInteger(limit) || limit < 1) throw new Error("Review limit must be a positive integer.");

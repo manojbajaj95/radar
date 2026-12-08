@@ -22,7 +22,7 @@ The local Next.js app in [apps/founder-review](apps/founder-review) reads the sa
 
 Open `/signals` to browse saved evidence by source and the UTC date Radar first saw it. Run Scout there to collect and ingest a source for the current day or a selected edition, depending on the source. `/settings/scout` lists the available sources and run options.
 
-Open `/chat`, paste a public profile or professional intro or upload a text-based PDF deck, and choose **Research and save**. The agent checks Radar, reuses saved Exa enrichment or enriches the candidate, and verifies corroborated identifiers before writing. The Person profile shows sourced facts about work and education, public profiles, and the latest cited Meet, Watch, or Pass brief. Older briefs stay in review history. If identity is unclear the agent asks a follow-up in Chat. You can also start from **Research this person** on a saved profile or a research link in Signals.
+Open `/chat`, paste a public profile or professional intro or upload a text-based PDF deck, and choose **Research and save**. The agent checks Radar, reuses saved Exa enrichment or enriches the candidate, and verifies corroborated identifiers before writing. The Person profile shows sourced facts about work and education, public profiles, and the latest cited Meet, Watch, or Pass brief. Older briefs stay in review history. If identity is unclear the agent asks a follow-up in Chat. You can also start from **Research this person** on a saved profile.
 
 Set `OPENROUTER_KEY` or `OPENROUTER_API_KEY` for Chat. The default model is `google/gemini-4-neon`. Set `FOUNDER_REVIEW_MODEL` to use another OpenRouter model. Public web search uses Exa and `EXA_API_KEY` by default. To use Parallel for web search, set `RADAR_SEARCH_PROVIDER=parallel` and `PARALLEL_API_KEY`. New person enrichment uses Exa and still requires `EXA_API_KEY`.
 
@@ -34,6 +34,14 @@ Set `HARVEST_API_KEY` in server configuration to enable LinkedIn lookups in Chat
 
 ## Local Scout ingestion
 
+The app starts the Scout worker automatically. Use **Run Scout** in Signals to queue a source and see its progress. If you are running without the app, start `yarn workspace @boldcap/ingestion scout-worker`, enqueue a collection with `yarn workspace @boldcap/ingestion scout-enqueue <source> [option]`, and inspect recent jobs with `yarn workspace @boldcap/ingestion scout-jobs`. Use the same `--db` path for all three commands. The worker runs until stopped, or processes one available job with `--once`.
+
+New research waits if `EXA_API_KEY` is unset. `RADAR_SCOUT_EXA_DAILY_LIMIT` defaults to 100 new requests per UTC day. Jobs above that limit remain queued. Fresh signals reuse profiles already researched and can queue a refresh after 30 days. Use `yarn workspace @boldcap/ingestion scout-backfill --limit 100` to enqueue historical Scout observations and linked People without cached enrichment. Use `yarn workspace @boldcap/ingestion scout-retry <job-id>` to retry an exhausted job.
+
+After reviewing the evidence for a duplicate, run `yarn workspace @boldcap/ingestion merge-people <survivor-id> <duplicate-id> --evidence <url>`. Radar retains both profiles' linked signals, notes, reviews, and chat threads. The old People link opens the surviving profile.
+
+For a standalone non-commercial Product Hunt preview, set `PRODUCT_HUNT_TOKEN` in your shell and run `yarn workspace @boldcap/scout product-hunt [YYYY-MM-DD]`. The command prints launches and credited makers as Scout JSON. It defaults to the previous Pacific calendar day. Product Hunt directs businesses to request permission before using its API for business purposes. [Product Hunt API docs](https://api.producthunt.com/v2/docs)
+
 Run these commands from the repository root:
 
 ```sh
@@ -42,11 +50,11 @@ yarn workspace @boldcap/ingestion scout-run hugging-face-papers 2026-11-25
 yarn workspace @boldcap/ingestion review --limit 10
 ```
 
-The `scout-run` command and the **Run Scout** form share run history in `.local/radar.sqlite`. A completed run returns **Already ingested** before contacting the source. Hugging Face uses the edition date (today in UTC by default), conferences use the edition year, and rolling sources use the UTC day plus the topic when applicable. Failed attempts and empty dated editions can be retried.
+`scout-run`, `scout-enqueue`, and **Run Scout** all use the persistent queue in `.local/radar.sqlite`. Manual Hugging Face runs use the selected edition date, conferences use the edition year, and rolling sources use the UTC day plus the topic when applicable.
 
-For discovery only, run the source in `@boldcap/scout` to emit JSON. For manual imports, pass a JSON file or pipe Scout output to `@boldcap/ingestion ingest`. Manual imports upsert exact URLs and do not record completed runs. Pass `--db path` to an ingestion command to select another database.
+For discovery only, run the source in `@boldcap/scout` to emit JSON. To import a saved batch, pass a JSON file or pipe Scout output to `@boldcap/ingestion ingest`. It saves the observations and queues the same identity and enrichment workflow. Pass `--db path` to select another database.
 
-Ingestion matches GitHub, LinkedIn, and ORCID profile links by their normalized identifiers. It links observations to existing People and creates a Person with status `new` when a recognized identifier has no owner. Each source observation stays with its signal. Name-only observations and profiles whose identifiers point to different People appear in the read-only review queue. Use `review --signal <url>` to inspect the evidence for a particular result.
+Each observation goes through match, enrich, match again, and save. Radar matches known GitHub, LinkedIn, ORCID, and publisher-verified Hugging Face accounts. It reuses current enrichment when available and researches name-only observations using the originating work. A match links the signal to an existing Person. An unmatched observation can create a provisional profile after research. Use `review --signal <url>` to inspect pending observations and identity conflicts. Use `scout-hf-claims <date> --limit 3` to backfill verified Hugging Face account IDs for an existing edition in a bounded batch.
 
 ## Development setup
 
@@ -75,7 +83,7 @@ Deploy from the repository root using the [Dockerfile](Dockerfile). Attach a per
 
 Set `BETTER_AUTH_SECRET` on the service before deploying. Run the account command from a shell on the running service so it writes to `/data/radar-auth.sqlite`.
 
-Scout can run on demand from Signals without provider keys. From a shell in the running service, use `yarn workspace @boldcap/ingestion scout-run hacker-news --db /data/radar.sqlite` to run the same ingestion against the hosted database.
+Production startup runs the worker beside the web app on the same SQLite volume. It queues arXiv, Hacker News, GitHub PRs, and GitHub Trending once per UTC day and checks the last three completed Hugging Face editions. Rolling sources resume from their current publication window after downtime. Conferences and topic-specific runs can be queued on demand. Use `RADAR_SCOUT_SCHEDULE=0` to pause automatic collection or `RADAR_SCOUT_SCHEDULE=1` to enable it in local development.
 
 ## Person enrichment
 

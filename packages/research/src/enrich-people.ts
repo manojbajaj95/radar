@@ -65,7 +65,7 @@ export type PersonEnrichmentResult =
       runId: string;
       researchedAt: string;
       identity: { status: IdentityStatus; basis: EnrichmentBasis | null };
-      /** Retain this key for results already saved by the Twenty app. */
+      /** Retain this key for previously saved results. */
       proposedFields: ProposedFields;
       conflicts: (string | EnrichmentConflict)[];
     }

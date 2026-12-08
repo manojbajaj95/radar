@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { huggingFaceAccountIdSchema } from '@boldcap/domain/person';
 import {
   huggingFacePaperCandidateSchema, huggingFacePaperDateSchema, huggingFaceToday,
 } from '@boldcap/scout/hugging-face-paper-candidate';
@@ -18,11 +19,14 @@ const paperSchema = z.object({
     name: z.string(),
     hidden: z.boolean().optional(),
     status: z.string().nullish(),
-    user: z.object({ user: z.string().regex(/^[a-z\d][a-z\d_.-]*$/i), type: z.literal('user') }).nullish().catch(undefined),
+    user: z.object({
+      user: z.string().regex(/^[a-z\d][a-z\d_.-]*$/i), type: z.literal('user'),
+      _id: huggingFaceAccountIdSchema.optional().catch(undefined),
+    }).nullish().catch(undefined),
   })),
 });
 
-async function readHuggingFaceEdition(date: string, signal?: AbortSignal) {
+export async function readHuggingFaceEdition(date: string, signal?: AbortSignal) {
   const edition = huggingFacePaperDateSchema.parse(date);
   // A local date ahead of Hugging Face's UTC date has no edition yet.
   if (edition > new Date().toISOString().slice(0, 10)) return [];
@@ -57,7 +61,8 @@ async function readHuggingFaceEdition(date: string, signal?: AbortSignal) {
     const result = paperResult(candidate.data, observedAt);
     for (const [index, { user, status }] of byline.entries()) {
       if (status === 'claimed_verified' && user) {
-        addProfile(result.people[index], 'hugging-face', `https://huggingface.co/${user.user}`, result.signal.url, url.href);
+        const profile = addProfile(result.people[index], 'hugging-face', `https://huggingface.co/${user.user}`, result.signal.url, url.href);
+        if (user._id) profile.accountId = user._id;
       }
     }
     candidates.set(id, result);
@@ -79,7 +84,10 @@ export async function addHuggingFaceBylines(results: SignalWithPeople[], date: s
     const result = byId.get(record.signal.extra.paperId);
     if (!result || !matchRoster(result, record.people.map(({ name }) => name))) continue;
     for (const [index, { links }] of record.people.entries()) {
-      for (const link of links ?? []) addProfile(result.people[index], link.kind, link.url, ...link.evidenceUrls);
+      for (const link of links ?? []) {
+        const profile = addProfile(result.people[index], link.kind, link.url, ...link.evidenceUrls);
+        if (link.accountId) profile.accountId = link.accountId;
+      }
     }
   }
 }

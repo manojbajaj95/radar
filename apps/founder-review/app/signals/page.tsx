@@ -18,7 +18,6 @@ export const metadata: Metadata = {
 };
 
 const pageSize = 25;
-const visibleNameCount = 6;
 const count = new Intl.NumberFormat("en");
 const date = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
 const day = z.iso.date();
@@ -101,47 +100,26 @@ export default async function Signals({ searchParams }: PageProps<"/signals">) {
             <div className="overflow-hidden rounded-xl border border-border bg-card">
               <ul className="divide-y divide-border">
                 {result.items.map((signal) => (
-                  <li key={signal.url} className="grid gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_10rem] sm:px-5">
+                  <li key={signal.url} className="grid gap-3 px-4 py-5 sm:grid-cols-[minmax(0,1fr)_8rem] sm:gap-x-6 sm:px-5">
                     <div className="min-w-0">
-                      <p className="mb-1 text-xs text-muted-foreground">{scoutSourceName(signal.source)}</p>
-                      <h3 className="text-base font-medium break-words">
+                      <p className="mb-1.5 text-xs font-medium text-muted-foreground">{scoutSourceName(signal.source)}</p>
+                      <h3 className="text-base font-semibold break-words">
                         <a href={signal.url} target="_blank" rel="noreferrer" className="rounded-sm text-foreground underline-offset-4 hover:text-primary hover:underline focus-visible:outline-2">
                           {signal.title} <ArrowUpRight aria-hidden="true" className="inline size-4 align-text-bottom text-primary" />
                         </a>
                       </h3>
-                      {signal.people.length > 0 && (
-                        <ul aria-label="Linked people" className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+                      {(signal.people.length > 0 || signal.observedNames.length > 0) && (
+                        <ul aria-label="People associated with this signal" className="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1.5 text-sm">
                           {signal.people.map(({ id, name }) => (
                             <li key={id} className="min-w-0 break-words">
-                              <Link href={`/people?person=${encodeURIComponent(id)}`} prefetch={false} className="rounded-sm text-primary underline-offset-4 hover:underline focus-visible:outline-2">{name}</Link>
+                              <Link href={`/people?person=${encodeURIComponent(id)}`} prefetch={false} className="rounded-sm font-medium text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary focus-visible:outline-2">{name}</Link>
                             </li>
                           ))}
-                          {signal.linkedCount > signal.people.length && <li className="text-xs text-muted-foreground">+{count.format(signal.linkedCount - signal.people.length)} linked</li>}
+                          {signal.observedNames.map((name) => (
+                            <li key={`observed:${name}`} className="min-w-0 break-words text-muted-foreground">{name}</li>
+                          ))}
                         </ul>
                       )}
-                      {signal.observedNames.length > 0 && (
-                        <div className="mt-2 text-sm text-muted-foreground">
-                          <p className="text-xs">Observed names</p>
-                          <p className="mt-0.5 break-words">{signal.observedNames.slice(0, visibleNameCount).join(", ")}</p>
-                          {signal.observedNames.length > visibleNameCount && (
-                            <details className="mt-1">
-                              <summary className="w-fit cursor-pointer rounded-sm text-xs text-primary focus-visible:outline-2">
-                                Show {count.format(signal.observedNames.length - visibleNameCount)} more
-                              </summary>
-                              <p className="mt-1 break-words">{signal.observedNames.slice(visibleNameCount).join(", ")}</p>
-                            </details>
-                          )}
-                        </div>
-                      )}
-                      {(signal.unresolvedCount > 0 || signal.conflictCount > 0) && (
-                        <p className="mt-2 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                          {signal.unresolvedCount > 0 && <span>{count.format(signal.unresolvedCount)} unresolved {signal.unresolvedCount === 1 ? "observation" : "observations"}</span>}
-                          {signal.conflictCount > 0 && <span>{count.format(signal.conflictCount)} identity {signal.conflictCount === 1 ? "conflict" : "conflicts"}</span>}
-                        </p>
-                      )}
-                      <Link href={`/chat?signal=${encodeURIComponent(signal.url)}`} prefetch={false} className="mt-2 inline-block rounded-sm text-xs text-primary underline-offset-4 hover:underline focus-visible:outline-2">
-                        Research in chat
-                      </Link>
                     </div>
                     <dl className="flex flex-wrap gap-x-3 gap-y-2 text-xs text-muted-foreground sm:block sm:space-y-2">
                       <div>

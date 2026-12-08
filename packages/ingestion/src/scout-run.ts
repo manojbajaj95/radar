@@ -1,17 +1,13 @@
 import { execFile } from "node:child_process";
-import { randomUUID } from "node:crypto";
 import { promisify } from "node:util";
 import { signalWithPeopleSchema } from "@boldcap/domain/signal";
 import { conferenceDefaultYear, conferenceYearSchema } from "@boldcap/scout/conference-paper-candidate";
 import { huggingFacePaperDateSchema } from "@boldcap/scout/hugging-face-paper-candidate";
 import { scoutSources } from "@boldcap/scout/source-catalog";
 import { trendshiftTopicSchema } from "@boldcap/scout/trendshift-candidate";
-import { writeRadarDatabase } from "./database.ts";
-import { saveScoutResults } from "./scout-ingestion.ts";
 
 const runCli = promisify(execFile);
 const collectionTimeout = 285_000;
-const reservationDuration = 300_000;
 
 export class ScoutRunError extends Error {
   readonly status: number;
@@ -95,62 +91,4 @@ export async function collectScoutRun(run: ReturnType<typeof resolveRun>, cwd: s
     throw new ScoutRunError(`${source.name} returned invalid Scout results.`, 502);
   }
   return results.data;
-}
-
-export async function runAndIngestScout(path: string, cwd: string, sourceId: string, option?: string, signal?: AbortSignal) {
-  const run = resolveRun(sourceId, option);
-  const { source, key } = run;
-  const attemptId = randomUUID();
-  const reservation = writeRadarDatabase(path, (db) => {
-    const now = Date.now();
-    const claim = db.prepare(`
-      INSERT INTO scout_runs (source, run_key, attempt_id, expires_at)
-      VALUES (?, ?, ?, ?)
-      ON CONFLICT (source, run_key) DO UPDATE SET
-        attempt_id = excluded.attempt_id, expires_at = excluded.expires_at
-      WHERE completed_at IS NULL AND expires_at <= ?
-    `).run(source.id, key, attemptId, now + reservationDuration, now);
-    if (claim.changes) return "reserved";
-    const row = db.prepare("SELECT completed_at FROM scout_runs WHERE source = ? AND run_key = ?").get(source.id, key);
-    return row?.completed_at ? "already-ingested" : "in-progress";
-  });
-  const identity = { source: source.id, runKey: key };
-  if (reservation === "already-ingested") {
-    return { ...identity, status: reservation, message: `Already ingested ${source.name} for ${key}.` };
-  }
-  if (reservation === "in-progress") {
-    return { ...identity, status: reservation, message: `${source.name} is already running for ${key}.` };
-  }
-
-  let completed = false;
-  try {
-    const results = await collectScoutRun(run, cwd, signal);
-    signal?.throwIfAborted();
-    // Dated editions can be empty before publication. Leave them eligible for a later run.
-    const unpublished = results.length === 0 && (source.input === "date" || source.input === "year");
-    if (unpublished) {
-      return { ...identity, status: "empty" as const, message: `${source.name} returned no signals for ${key}.` };
-    }
-    const report = writeRadarDatabase(path, (db) => {
-      const finished = db.prepare(`
-        UPDATE scout_runs SET completed_at = ?, attempt_id = NULL, expires_at = NULL
-        WHERE source = ? AND run_key = ? AND attempt_id = ?
-      `).run(new Date().toISOString(), source.id, key, attemptId);
-      if (!finished.changes) throw new ScoutRunError("This Scout run expired. Try again.", 409);
-      return saveScoutResults(db, results);
-    });
-    completed = true;
-    return { ...identity, status: "ingested" as const, ...report };
-  } finally {
-    if (!completed) {
-      try {
-        writeRadarDatabase(path, (db) => {
-          db.prepare("DELETE FROM scout_runs WHERE source = ? AND run_key = ? AND attempt_id = ?")
-            .run(source.id, key, attemptId);
-        });
-      } catch {
-        // The reservation expires if SQLite is unavailable during cleanup.
-      }
-    }
-  }
 }

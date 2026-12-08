@@ -6,6 +6,7 @@ import { z } from "zod";
 import { readRadarDatabase } from "./database.ts";
 import { peopleSearchStatement, readPeopleSearchResult } from "./people-search.ts";
 import { readPersonEnrichment } from "./person-research.ts";
+import { canonicalPersonId } from "./person-merges.ts";
 
 type PersonListItem = {
   id: string;
@@ -55,7 +56,8 @@ function latestResearchBrief(reviews: PersonProfile["reviews"]): PersonProfile["
   }
 }
 
-function readProfile(db: DatabaseSync, id: string, version: number, reviewId?: string): PersonProfile | null {
+function readProfile(db: DatabaseSync, requestedId: string, version: number, reviewId?: string): PersonProfile | null {
+  const id = canonicalPersonId(db, version, requestedId);
   const row = db.prepare("SELECT * FROM people WHERE id = ?").get(id);
   if (!row) return null;
 

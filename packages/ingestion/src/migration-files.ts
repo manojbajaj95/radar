@@ -7,4 +7,9 @@ export const radarMigrationFiles = [
   ["006-person-enrichment.sql", new URL("./migrations/006-person-enrichment.sql", import.meta.url)],
   ["007-chat-threads.sql", new URL("./migrations/007-chat-threads.sql", import.meta.url)],
   ["008-backfill-research-status.sql", new URL("./migrations/008-backfill-research-status.sql", import.meta.url)],
+  ["009-scout-jobs.sql", new URL("./migrations/009-scout-jobs.sql", import.meta.url)],
+  ["010-scout-job-children.sql", new URL("./migrations/010-scout-job-children.sql", import.meta.url)],
+  ["011-scout-exa-budget.sql", new URL("./migrations/011-scout-exa-budget.sql", import.meta.url)],
+  ["012-person-merges.sql", new URL("./migrations/012-person-merges.sql", import.meta.url)],
+  ["013-scout-paper-identity.sql", new URL("./migrations/013-scout-paper-identity.sql", import.meta.url)],
 ] as const;

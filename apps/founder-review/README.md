@@ -16,6 +16,6 @@ Open the Person’s profile in `/people` to see saved reviews and their citation
 
 ## Scout
 
-Open `/signals` to browse saved evidence, follow links to People, or select **Research in chat** to start a draft with the signal’s source URL. First-seen filters use inclusive UTC dates. **Run Scout** runs the selected [Scout workspace command](../../README.md#current-implementation) and ingests the results into SQLite. GitHub PRs optionally uses a server-side `GITHUB_TOKEN`. `/settings/scout` lists the sources and their run options.
+Open `/signals` to browse saved evidence. Every linked name opens its People profile, and names awaiting a profile appear as plain text. First-seen filters use inclusive UTC dates. **Run Scout** runs the selected [Scout workspace command](../../README.md#current-implementation) and ingests the results into SQLite. GitHub PRs optionally uses a server-side `GITHUB_TOKEN`. `/settings/scout` lists the sources and their run options.
 
 The Scout preview in chat supports selecting a specific person from a source before starting research.

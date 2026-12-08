@@ -19,6 +19,9 @@ export const observationUpsert = `
 ON CONFLICT (signal_url, observation_key) DO UPDATE SET
   person_id = excluded.person_id,
   resolution_status = excluded.resolution_status,
+  observed_profile_json = CASE WHEN excluded.last_seen_at >= last_seen_at
+    AND EXISTS (SELECT 1 FROM json_each(excluded.observed_profile_json, '$.links') WHERE json_extract(value, '$.accountId') IS NOT NULL)
+    THEN excluded.observed_profile_json ELSE observed_profile_json END,
   first_seen_at = min(first_seen_at, excluded.first_seen_at),
   last_seen_at = max(last_seen_at, excluded.last_seen_at)
 `;
@@ -32,9 +35,11 @@ export function* scoutObservations(people: SignalWithPeople["people"]) {
   const profileCounts = new Map<string, number>();
   for (const person of people) {
     const profileJson = JSON.stringify(person);
-    const occurrence = (profileCounts.get(profileJson) ?? 0) + 1;
-    profileCounts.set(profileJson, occurrence);
-    const key = createHash("sha256").update(JSON.stringify([profileJson, occurrence])).digest("hex");
+    // An account ID adds evidence to an existing claim, without changing its observation key.
+    const keyProfile = JSON.stringify(person, (field, value) => field === 'accountId' ? undefined : value);
+    const occurrence = (profileCounts.get(keyProfile) ?? 0) + 1;
+    profileCounts.set(keyProfile, occurrence);
+    const key = createHash("sha256").update(JSON.stringify([keyProfile, occurrence])).digest("hex");
     yield { person, profileJson, key };
   }
 }

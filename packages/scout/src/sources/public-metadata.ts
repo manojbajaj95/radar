@@ -18,9 +18,11 @@ export function addProfile(person: Person, kind: PersonLink['kind'], url: string
   const existing = person.links?.find((link) => link.url === url);
   if (existing) {
     existing.evidenceUrls = [...new Set([...existing.evidenceUrls, ...evidenceUrls])];
-  } else {
-    (person.links ??= []).push({ kind, url, evidenceUrls });
+    return existing;
   }
+  const link: PersonLink = { kind, url, evidenceUrls };
+  (person.links ??= []).push(link);
+  return link;
 }
 
 export function orcidUrl(value: string) {

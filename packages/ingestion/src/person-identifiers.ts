@@ -1,4 +1,4 @@
-import type { StatementSync } from "node:sqlite";
+import type { DatabaseSync, StatementSync } from "node:sqlite";
 import type { Person, PersonLink } from "@boldcap/domain/person";
 
 export const identifierOwnerQuery = `
@@ -11,11 +11,31 @@ const githubReservedPaths = new Set([
   "marketplace", "notifications", "orgs", "pulls", "search", "settings", "signup", "sponsors", "topics", "trending",
 ]);
 
-type Identifier = { kind: "github" | "linkedin" | "orcid"; value: string; evidenceUrl: string };
+type ProfileIdentifier = { kind: "github" | "linkedin" | "orcid" | "hugging-face"; value: string; evidenceUrl: string };
+type Identifier = ProfileIdentifier | { kind: "hugging-face-id"; value: string; evidenceUrl: string };
 
 type Match = { id: string; name: string; status: string; identifiers: Identifier[] };
 
-function profileIdentifier(link: PersonLink, signalUrl: string): Identifier | undefined {
+function huggingFaceHandle(url: URL) {
+  if (url.protocol !== "https:" || url.username || url.password || url.port ||
+      !["huggingface.co", "www.huggingface.co"].includes(url.hostname)) return;
+  return url.pathname.match(/^\/([a-z\d][a-z\d_.-]*)\/?$/i)?.[1]?.toLowerCase();
+}
+
+export function verifiedHuggingFaceIdentifiers(link: PersonLink): Identifier[] {
+  if (link.kind !== "hugging-face") return [];
+  const value = huggingFaceHandle(new URL(link.url));
+  const sources = link.evidenceUrls.map((url) => new URL(url));
+  const verifiedFeed = sources.some((url) => url.origin === "https://huggingface.co" && url.pathname === "/api/daily_papers");
+  const paper = sources.find((url) => url.origin === "https://huggingface.co" && /^\/papers\/[^/]+$/.test(url.pathname));
+  if (!value || !verifiedFeed || !paper) return [];
+  const evidenceUrl = paper.href;
+  const identifiers: Identifier[] = [{ kind: "hugging-face", value, evidenceUrl }];
+  if (link.accountId) identifiers.push({ kind: "hugging-face-id", value: link.accountId.toLowerCase(), evidenceUrl });
+  return identifiers;
+}
+
+function profileIdentifier(link: PersonLink, signalUrl: string): ProfileIdentifier | undefined {
   const url = new URL(link.url);
   const host = url.hostname.toLowerCase().replace(/^www\./, "");
   const path = url.pathname.replace(/\/+$/, "");
@@ -37,26 +57,42 @@ function profileIdentifier(link: PersonLink, signalUrl: string): Identifier | un
   return undefined;
 }
 
-export function publicPersonIdentifier(url: string) {
+export function publicPersonIdentifier(url: string): ProfileIdentifier | undefined {
   if (!/^https?:\/\//i.test(url) || !URL.canParse(url)) return undefined;
-  const links = (["github", "linkedin", "orcid"] as const).map((kind) => ({ kind, url, evidenceUrls: [url] }));
-  return profileIdentifiers({ name: "Profile", links }, url)[0];
+  const handle = huggingFaceHandle(new URL(url));
+  if (handle) return { kind: "hugging-face", value: handle, evidenceUrl: url };
+  return (["github", "linkedin", "orcid"] as const)
+    .map((kind) => profileIdentifier({ kind, url, evidenceUrls: [url] }, url)).find(Boolean);
 }
 
 export function personIdentifierUrl(kind: string, value: string) {
   if (kind === "github") return `https://github.com/${value}`;
   if (kind === "linkedin") return `https://www.linkedin.com/in/${value}`;
   if (kind === "orcid") return `https://orcid.org/${value}`;
+  if (kind === "hugging-face") return `https://huggingface.co/${value}`;
   return undefined;
 }
 
 export function profileIdentifiers(person: Person, signalUrl: string) {
   const identifiers = new Map<string, Identifier>();
   for (const link of person.links ?? []) {
+    for (const identifier of verifiedHuggingFaceIdentifiers(link)) {
+      identifiers.set(`${identifier.kind}:${identifier.value}`, identifier);
+    }
     const identifier = profileIdentifier(link, signalUrl);
     if (identifier) identifiers.set(`${identifier.kind}:${identifier.value}`, identifier);
   }
   return [...identifiers.values()];
+}
+
+export function conflictingHuggingFaceOwner(db: DatabaseSync, identifiers: Identifier[]) {
+  const account = identifiers.find(({ kind }) => kind === "hugging-face-id");
+  const handle = identifiers.find(({ kind }) => kind === "hugging-face");
+  if (!account || !handle) return;
+  const owner = db.prepare(identifierOwnerQuery).get(handle.kind, handle.value)?.id;
+  if (typeof owner !== "string") return;
+  const accounts = db.prepare("SELECT value FROM person_identifiers WHERE person_id = ? AND kind = 'hugging-face-id'").all(owner);
+  return accounts.length > 0 && !accounts.some(({ value }) => value === account.value) ? owner : undefined;
 }
 
 export function identifierOwners(identifiers: Identifier[], statement: StatementSync) {

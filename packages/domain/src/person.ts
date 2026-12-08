@@ -6,6 +6,7 @@ const year = z.number().int().min(1).max(9999);
 const evidenceUrls = z.array(url).default([]);
 const learnedAt = z.iso.datetime();
 const personEvidenceSchema = z.object({ evidenceUrls, learnedAt });
+export const huggingFaceAccountIdSchema = z.string().regex(/^[a-f0-9]{24}$/i);
 
 export const personLinkSchema = z.object({
   kind: z.enum([
@@ -28,6 +29,7 @@ export const personLinkSchema = z.object({
   ]),
   url,
   label: text.optional(),
+  accountId: huggingFaceAccountIdSchema.optional(),
   evidenceUrls,
 });
 

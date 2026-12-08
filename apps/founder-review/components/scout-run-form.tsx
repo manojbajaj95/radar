@@ -4,7 +4,8 @@ import { conferenceDefaultYear } from "@boldcap/scout/conference-paper-candidate
 import { scoutSources } from "@boldcap/scout/source-catalog";
 import { Play } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import type { readScoutCollectionJob } from "@boldcap/ingestion/scout-jobs";
 
 import { Button } from "@/components/ui/button";
 import { Input, NativeSelect } from "@/components/ui/native-field";
@@ -13,14 +14,64 @@ export function ScoutRunForm({ initialSource }: { initialSource?: string }) {
   const router = useRouter();
   const [sourceId, setSourceId] = useState(initialSource ?? "hacker-news");
   const [running, setRunning] = useState(false);
+  const [activeJob, setActiveJob] = useState<{ id: string; source: string }>();
   const [result, setResult] = useState<{ error: boolean; message: string }>();
   const source = scoutSources.find(({ id }) => id === sourceId) ?? scoutSources[0];
+
+  useEffect(() => {
+    if (!activeJob) return;
+    const { id, source: name } = activeJob;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    let refreshed = false;
+    async function poll() {
+      try {
+        const response = await fetch(`/api/scout?job=${encodeURIComponent(id)}`, { signal: controller.signal });
+        if (!response.ok) {
+          if (response.status < 500) {
+            setResult({ error: true, message: "Scout job status is unavailable. Reload the page and try again." });
+            return;
+          }
+          throw new Error("Scout job status is unavailable.");
+        }
+        const job: NonNullable<ReturnType<typeof readScoutCollectionJob>> = await response.json();
+        if (controller.signal.aborted) return;
+        if (job.status === "failed") {
+          setResult({ error: true, message: `${name}: ${job.error ?? "Collection failed."}` });
+          return;
+        }
+        if (job.status === "completed") {
+          const { queued, running: processing, completed, failed, conflicts } = job.profiles;
+          const pending = queued + processing;
+          setResult({ error: false, message: [
+            job.alreadyCollected ? `${name} was already collected.` : `${name}: ${job.signals ?? 0} signals saved.`,
+            completed ? `${completed} profile jobs processed.` : "",
+            pending ? `${pending} profile jobs pending.` : "",
+            failed ? `${failed} profile jobs failed.` : "",
+            conflicts ? `${conflicts} identity conflicts.` : "",
+          ].filter(Boolean).join(" ") });
+          if (!refreshed || !pending) router.refresh();
+          refreshed = true;
+          if (!pending) return;
+        } else {
+          setResult({ error: false, message: job.status === "running" ? `Collecting from ${name}…` : `${name} is queued.` });
+        }
+      } catch {
+        if (controller.signal.aborted) return;
+        setResult({ error: false, message: "Reconnecting to Scout job status…" });
+      }
+      if (!controller.signal.aborted) timer = setTimeout(() => void poll(), 2_000);
+    }
+    void poll();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [activeJob, router]);
 
   async function run(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (running) return;
     const option = new FormData(event.currentTarget).get("option");
     setRunning(true);
+    setActiveJob(undefined);
     setResult(undefined);
 
     try {
@@ -29,24 +80,13 @@ export function ScoutRunForm({ initialSource }: { initialSource?: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ source: source.id, option: typeof option === "string" ? option : undefined }),
       });
-      const data: { status?: string; message?: string; signals?: number; peopleCreated?: number; error?: string } = await response.json();
+      const data: { id?: string; error?: string } = await response.json();
       if (!response.ok) {
         throw new Error(data.error ?? "Scout could not complete this run. Try again.");
       }
-      if (typeof data.message === "string" && ["already-ingested", "in-progress", "empty"].includes(data.status ?? "")) {
-        setResult({ error: false, message: data.message });
-        return;
-      }
-      if (data.status !== "ingested" || typeof data.signals !== "number" || typeof data.peopleCreated !== "number") {
-        throw new Error("Scout could not complete this run. Try again.");
-      }
-      setResult({
-        error: false,
-        message: data.signals === 0
-          ? `${source.name} returned no signals.`
-          : `${source.name} returned ${data.signals} ${data.signals === 1 ? "signal" : "signals"}. ${data.peopleCreated} ${data.peopleCreated === 1 ? "person added" : "people added"}.`,
-      });
-      router.refresh();
+      if (!data.id) throw new Error("Scout could not queue this run. Try again.");
+      setActiveJob({ id: data.id, source: source.name });
+      setResult({ error: false, message: `${source.name} is queued.` });
     } catch (error) {
       setResult({ error: true, message: error instanceof Error ? error.message : "Could not run Scout. Try again." });
     } finally {
@@ -90,10 +130,9 @@ export function ScoutRunForm({ initialSource }: { initialSource?: string }) {
 
         <Button type="submit" size="lg" className="min-h-11" disabled={running}>
           <Play aria-hidden="true" />
-          {running ? "Running…" : "Run source"}
+          {running ? "Queueing…" : "Run source"}
         </Button>
       </form>
-      {running && <p role="status" className="mt-3 text-sm text-muted-foreground">Collecting from {source.name}…</p>}
       {result && (
         <p role={result.error ? "alert" : "status"} className={result.error ? "mt-3 text-sm text-destructive" : "mt-3 text-sm text-foreground"}>
           {result.message}

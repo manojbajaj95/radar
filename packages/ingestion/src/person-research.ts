@@ -88,7 +88,7 @@ export function mergeEnrichedProfile(
     const identifier = publicPersonIdentifier(link.url);
     const key = (identifier && personIdentifierUrl(identifier.kind, identifier.value)) ?? link.url;
     const old = links.get(key);
-    links.set(key, old ? { ...old, evidenceUrls: [...new Set([...old.evidenceUrls, ...link.evidenceUrls])] } : link);
+    links.set(key, old ? { ...old, accountId: link.accountId ?? old.accountId, evidenceUrls: [...new Set([...old.evidenceUrls, ...link.evidenceUrls])] } : link);
   }
 
   const education = [...profile.education];
@@ -151,10 +151,15 @@ function updateEnrichedProfile(db: DatabaseSync, id: string, research: Research,
 }
 
 export function saveResearchPerson(path: string, candidate: { name: string; profiles: string[] }, research: Research) {
-  const links = corroboratedProfiles(research);
-  if (!links.length) return { kind: "unverified" as const };
-  const profiles = links.map(({ url }) => url);
   return writeRadarDatabase(path, (db) => {
+    const owner = db.prepare(identifierOwnerQuery);
+    const links = corroboratedProfiles(research).filter(({ kind, url }) => {
+      if (kind !== "hugging-face") return true;
+      const id = publicPersonIdentifier(url);
+      return !!(id && owner.get(id.kind, id.value));
+    });
+    if (!links.length) return { kind: "unverified" as const };
+    const profiles = links.map(({ url }) => url);
     const resolved = searchCandidate(db, 6, { ...candidate, profiles: [...candidate.profiles, ...profiles] });
     if (resolved.kind === "conflict" || resolved.kind === "name-only") return resolved;
     const verified = searchCandidate(db, 6, { profiles });
@@ -209,7 +214,7 @@ export function readPersonResearchContext(path: string, id: string) {
     return { ...person, profiles, signals };
   });
   if (!context) throw new PersonResearchError("This Person is no longer in Radar.", 404);
-  if (!context.profiles.length) throw new PersonResearchError("This Person needs a confirmed LinkedIn, GitHub, or ORCID identifier.");
+  if (!context.profiles.length) throw new PersonResearchError("This Person needs a confirmed LinkedIn, GitHub, ORCID, or Hugging Face identifier.");
   return context;
 }
 

@@ -27,7 +27,7 @@ export function sealReviewEvidence(sources: ReviewSource[]) {
 function checkedProfiles(urls: string[]) {
   return [...new Set(urls.map((url) => {
     const id = publicPersonIdentifier(url);
-    if (!id) throw new Error("Use public LinkedIn, GitHub, or ORCID person profile URLs.");
+    if (!id) throw new Error("Use public LinkedIn, GitHub, ORCID, or Hugging Face person profile URLs.");
     return personIdentifierUrl(id.kind, id.value)!;
   }))];
 }

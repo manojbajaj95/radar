@@ -17,6 +17,7 @@ const fields = {
   jobTitle: "Current professional title, when independently supported.",
   linkedin: "Canonical LinkedIn personal profile URL, only when evidence ties it to this author.",
   github: "Canonical GitHub user profile URL, only when evidence ties it to this author.",
+  "hugging-face": "Canonical Hugging Face user profile URL, only when evidence ties the personal account to this author. Use any supplied verified Hugging Face profile as an identity anchor.",
   orcid: "Canonical ORCID profile URL, only when evidence ties it to this author.",
   summary: "One factual sentence about this author's observed work and supported professional context. Cite the paper and any source needed to substantiate additional facts.",
 };
@@ -123,7 +124,7 @@ async function searchPerson(query: string, instructions: string[], outputFields:
     if (!key.success || !Object.hasOwn(outputFields, key.data) || !citations.length) return [];
     const value = content[key.data];
     if (typeof value !== "string" || !value.trim()) return [];
-    if (["linkedin", "github", "orcid"].includes(key.data) && !z.httpUrl().safeParse(value.trim()).success) return [];
+    if (["linkedin", "github", "orcid", "hugging-face"].includes(key.data) && !z.httpUrl().safeParse(value.trim()).success) return [];
     return [{ field: key.data, value: value.trim(), citations, confidence: confidence ?? null }];
   });
   const status = scoutIdentityStatusSchema.safeParse(content.identityStatus).data ?? "unresolved";
