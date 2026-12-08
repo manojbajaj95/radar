@@ -230,8 +230,12 @@ export function personListItem(row: Row): PersonListItem {
   };
 }
 
-export function readPersonProfileForReview(path: string, personId: string, reviewId: string) {
+export function readPersonProfile(path: string, personId: string, reviewId?: string) {
   return readRadarDatabase(path, (db, version) => readProfile(db, personId, version, reviewId));
+}
+
+export function readPersonProfileForReview(path: string, personId: string, reviewId: string) {
+  return readPersonProfile(path, personId, reviewId);
 }
 
 export function readPeoplePage(

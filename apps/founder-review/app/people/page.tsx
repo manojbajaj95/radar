@@ -6,8 +6,8 @@ import Link from "next/link";
 
 import { HumanReviewForm } from "@/components/human-review-form";
 import { PeopleFilters } from "@/components/people-filters";
-import { PersonDialog } from "@/components/person-dialog";
 import { PersonProfileDetails, PersonStatusBadge, personStatusLabels } from "@/components/person-profile-details";
+import { PersonSheet } from "@/components/person-sheet";
 import { RadarShell } from "@/components/radar-shell";
 import { buttonVariants } from "@/components/ui/button";
 import { humanReviewLabels, peopleDateOptions, peopleHref, type PeopleDateFilter } from "@/lib/people-filters";
@@ -147,7 +147,7 @@ export default async function People({ searchParams }: PageProps<"/people">) {
         )}
 
         {personId && (
-          <PersonDialog
+          <PersonSheet
             key={personId}
             name={profile?.name ?? "Person not found"}
             closeHref={peopleHref(page, selection)}
@@ -177,7 +177,7 @@ export default async function People({ searchParams }: PageProps<"/people">) {
             ) : (
               <p className="mt-4 text-sm text-muted-foreground">This person could not be found in the current Radar database.</p>
             )}
-          </PersonDialog>
+          </PersonSheet>
         )}
       </div>
     </RadarShell>

@@ -2,7 +2,7 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
-import { ArrowUp, ChevronRight, History, LoaderCircle, Paperclip, Plus, Square, X } from "lucide-react";
+import { ArrowUp, ChevronRight, History, LoaderCircle, PanelRight, PanelRightClose, Paperclip, Plus, Square, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -57,12 +57,13 @@ function ResearchActivityDetails({ steps, busy }: { steps: ResearchActivity[]; b
   );
 }
 
-export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "", person, reviewProfiles }: {
+export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "", person, personProfile, reviewProfiles }: {
   threadId: string;
   recent: { id: string; title: string }[];
   initialMessages: FounderChatMessage[];
   initialDraft?: string;
   person?: { id: string; name: string };
+  personProfile: ReactNode;
   reviewProfiles: Record<string, ReactNode>;
 }) {
   const router = useRouter();
@@ -82,11 +83,18 @@ export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState("");
   const [readingFile, setReadingFile] = useState(false);
+  const [profileCollapsed, setProfileCollapsed] = useState(false);
+  const [selectedReviewId, setSelectedReviewId] = useState<string>();
+  const profileToggle = useRef<HTMLButtonElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const busy = status === "submitted" || status === "streaming";
-  const hasReview = messages.some((message) => message.parts.some(
-    (part) => part.type === "data-research" && part.data.kind === "brief",
+  const briefs = messages.flatMap(({ parts }) => parts.flatMap((part) =>
+    part.type === "data-research" && part.data.kind === "brief" ? [part.data] : [],
   ));
+  const hasReview = briefs.length > 0;
+  const selectedBrief = briefs.find(({ reviewId }) => reviewId === selectedReviewId) ?? briefs.at(-1);
+  const selectedPerson = selectedBrief?.person ?? person;
+  const profileOpen = Boolean(selectedPerson) && !profileCollapsed;
   const initialPerson = messages.length === 0 ? person : undefined;
   const lastMessage = messages.at(-1);
 
@@ -127,116 +135,151 @@ export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "
   }
 
   return (
-    <div className="mx-auto flex h-full min-h-0 w-full max-w-5xl flex-col px-4 sm:px-8 lg:px-12">
-      <div className="flex shrink-0 items-center justify-end gap-3 border-b border-border py-3">
-        <details className="relative">
-          <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-lg px-2.5 text-sm font-medium hover:bg-muted focus-visible:outline-2">
-            <History aria-hidden="true" className="size-4" /> Chat history
-          </summary>
-          <nav aria-label="Chat history" className="absolute right-0 z-10 mt-2 max-h-72 w-56 overflow-auto rounded-xl border border-border bg-popover p-1.5 shadow-lg sm:w-72">
-            {recent.length ? recent.map(({ id, title }) => (
-              <Link key={id} href={`/chat?thread=${id}`} prefetch={false} aria-current={threadId === id ? "page" : undefined}
-                onClick={(event) => { const menu = event.currentTarget.closest("details"); if (menu) menu.open = false; }}
-                className="block break-words rounded-md px-2.5 py-2 text-sm hover:bg-muted aria-[current]:bg-muted"
-              >{title}</Link>
-            )) : <p className="px-2.5 py-2 text-sm text-muted-foreground">No saved chats yet.</p>}
-          </nav>
-        </details>
-        <Button variant="outline" onClick={() => router.push(`/chat?thread=${crypto.randomUUID()}`)}><Plus /> New chat</Button>
-      </div>
-      <Conversation className="min-h-0">
-        <ConversationContent className="gap-5 px-0">
-          {messages.length === 0 && <p className="pt-5 text-sm text-muted-foreground">
-            {person ? <>Researching <Link className="text-primary underline" href={`/people?person=${encodeURIComponent(person.id)}`}>{person.name}</Link>. Add context if you have it.</>
-              : "Paste a public profile or intro, or upload a PDF deck to research a founder."}
-          </p>}
-          {messages.map((message, index) => {
-            const replyActivity = messages[index + 1]?.parts.find((part) => part.type === "data-activity")?.data;
-            const activeTurn = message === lastMessage && message.role === "user";
-            const steps = activeTurn ? activity : replyActivity;
-            return (
-              <Fragment key={message.id}>
-                <Message from={message.role} className={message.role === "assistant" ? "w-full max-w-none" : "ml-auto"}>
-                  <MessageContent className="w-full space-y-3">
-                    {message.parts.map((part, index) => {
-                      const key = `${message.id}-${index}`;
-                      if (part.type === "text") return <p key={key} className="whitespace-pre-wrap break-words">{part.text}</p>;
-                      if (part.type === "file") return <p key={key} className="flex items-center gap-2 break-all text-sm"><Paperclip className="size-4 shrink-0" />{part.filename || "Pitch deck"}</p>;
-                      if (part.type !== "data-research") return null;
-                      const result = part.data;
-                      if (result.kind === "clarification") return <p key={key}>{result.question}</p>;
-                      if (result.kind === "answer") return <MessageResponse key={key}>{result.reply}</MessageResponse>;
-                      return result.profile.researchBrief && (
-                        <section key={key} className="rounded-xl border border-border bg-background p-4 sm:p-6">
-                          <Link href={result.personUrl} className="text-sm text-primary underline underline-offset-4">
-                            {result.person.name} · Open saved review
-                          </Link>
-                          {reviewProfiles[result.reviewId] ?? (
-                            <div className="mt-3">
-                              <ResearchBrief brief={result.profile.researchBrief} sources={result.profile.sources} />
-                            </div>
-                          )}
-                        </section>
-                      );
-                    })}
-                  </MessageContent>
-                </Message>
-                {message.role === "user" && (steps?.length || (activeTurn && busy)) &&
-                  <ResearchActivityDetails steps={steps ?? []} busy={activeTurn && busy} />}
-              </Fragment>
-            );
-          })}
-        </ConversationContent>
-        <ConversationScrollButton />
-      </Conversation>
-      {(error || fileError) && <p role="alert" className="mt-2 break-words rounded-lg bg-destructive/10 p-2 text-sm text-destructive">{fileError || error?.message}</p>}
-      {!busy && lastMessage?.role === "user" && (
-        <Button variant="outline" className="mt-2 self-start" onClick={() => {
-          clearError();
-          setActivity([]);
-          void regenerate({ messageId: lastMessage.id, body: { personId: person?.id } }).finally(refreshHistory);
-        }}>Retry last message</Button>
-      )}
-      <form onSubmit={submit} className="my-3 shrink-0 rounded-2xl border border-border bg-card p-3 sm:my-5">
-        <Textarea
-          aria-label="Message"
-          placeholder={hasReview ? "Ask about the review…" : "Write a message…"}
-          rows={2}
-          value={text}
-          maxLength={MAX_INTRO_LENGTH}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-            event.preventDefault();
-            if (!event.repeat && !busy && !readingFile) event.currentTarget.form?.requestSubmit();
-          }}
-          className="resize-none border-0 shadow-none"
-        />
-        <div className="mt-2 flex items-center gap-2">
-          {!hasReview && (
-            <>
-              <input ref={picker} type="file" accept=".pdf,application/pdf" className="hidden" onChange={(event) => {
-                const chosen = event.target.files?.[0];
-                if (!chosen) return;
-                if (!chosen.name.toLowerCase().endsWith(".pdf") || chosen.size > MAX_PDF_BYTES || !chosen.size) {
-                  setFileError("Choose a PDF of up to 4 MB.");
-                  clearAttachment();
-                  return;
-                }
-                setFileError("");
-                setFile(chosen);
-              }} />
-              <Button type="button" variant="outline" onClick={() => picker.current?.click()} disabled={busy || readingFile}><Paperclip /> Upload PDF</Button>
-              {file && <Button type="button" variant="ghost" className="min-w-0 max-w-56" aria-label={`Remove ${file.name}`} disabled={readingFile} onClick={clearAttachment}><span className="truncate">{file.name}</span><X /></Button>}
-            </>
+    <div className="flex h-full min-h-0 flex-col-reverse lg:flex-row">
+      <div className="mx-auto flex min-h-0 min-w-0 w-full max-w-5xl flex-1 flex-col px-4 sm:px-6 xl:px-10">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-b border-border py-3">
+          {selectedPerson && (
+            <Button ref={profileToggle} type="button" variant="outline" aria-controls="chat-person-sheet" aria-expanded={profileOpen}
+              onClick={() => setProfileCollapsed(!profileCollapsed)}>
+              <PanelRight aria-hidden="true" /> Profile
+            </Button>
           )}
-          {busy
-            ? <Button type="button" className="ml-auto" variant="outline" aria-label="Stop response" onClick={() => void stop()}><Square /> Stop</Button>
-            : <Button type="submit" className="ml-auto" disabled={readingFile || (!file && !text.trim() && !initialPerson)}>
-              {hasReview ? "Send" : "Research and save"} <ArrowUp />
-            </Button>}
+          <details className="relative">
+            <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-lg px-2.5 text-sm font-medium hover:bg-muted focus-visible:outline-2">
+              <History aria-hidden="true" className="size-4" /> Chat history
+            </summary>
+            <nav aria-label="Chat history" className="absolute right-0 z-10 mt-2 max-h-72 w-56 overflow-auto rounded-xl border border-border bg-popover p-1.5 shadow-lg sm:w-72">
+              {recent.length ? recent.map(({ id, title }) => (
+                <Link key={id} href={`/chat?thread=${id}`} prefetch={false} aria-current={threadId === id ? "page" : undefined}
+                  onClick={(event) => { const menu = event.currentTarget.closest("details"); if (menu) menu.open = false; }}
+                  className="block break-words rounded-md px-2.5 py-2 text-sm hover:bg-muted aria-[current]:bg-muted"
+                >{title}</Link>
+              )) : <p className="px-2.5 py-2 text-sm text-muted-foreground">No saved chats yet.</p>}
+            </nav>
+          </details>
+          <Button variant="outline" onClick={() => router.push(`/chat?thread=${crypto.randomUUID()}`)}><Plus /> New chat</Button>
         </div>
-      </form>
+        <Conversation className="min-h-0">
+          <ConversationContent className="gap-5 px-0">
+            {messages.length === 0 && <p className="pt-5 text-sm text-muted-foreground">
+              {person ? <>Researching {person.name}. Add context if you have it.</>
+                : "Paste a public profile or intro, or upload a PDF deck to research a founder."}
+            </p>}
+            {messages.map((message, index) => {
+              const replyActivity = messages[index + 1]?.parts.find((part) => part.type === "data-activity")?.data;
+              const activeTurn = message === lastMessage && message.role === "user";
+              const steps = activeTurn ? activity : replyActivity;
+              return (
+                <Fragment key={message.id}>
+                  <Message from={message.role} className={message.role === "assistant" ? "w-full max-w-none" : "ml-auto"}>
+                    <MessageContent className="w-full space-y-3">
+                      {message.parts.map((part, index) => {
+                        const key = `${message.id}-${index}`;
+                        if (part.type === "text") return <p key={key} className="whitespace-pre-wrap break-words">{part.text}</p>;
+                        if (part.type === "file") return <p key={key} className="flex items-center gap-2 break-all text-sm"><Paperclip className="size-4 shrink-0" />{part.filename || "Pitch deck"}</p>;
+                        if (part.type !== "data-research") return null;
+                        const result = part.data;
+                        if (result.kind === "clarification") return <p key={key}>{result.question}</p>;
+                        if (result.kind === "answer") return <MessageResponse key={key}>{result.reply}</MessageResponse>;
+                        return (
+                          <Button key={key} type="button" variant="outline" aria-controls="chat-person-sheet"
+                            className="h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left"
+                            aria-expanded={profileOpen && selectedBrief?.reviewId === result.reviewId}
+                            onClick={() => {
+                              setSelectedReviewId(result.reviewId);
+                              setProfileCollapsed(false);
+                            }}>
+                            <PanelRight aria-hidden="true" className="shrink-0" />
+                            <span className="min-w-0 break-words">View saved review for {result.person.name}</span>
+                          </Button>
+                        );
+                      })}
+                    </MessageContent>
+                  </Message>
+                  {message.role === "user" && (steps?.length || (activeTurn && busy)) &&
+                    <ResearchActivityDetails steps={steps ?? []} busy={activeTurn && busy} />}
+                </Fragment>
+              );
+            })}
+          </ConversationContent>
+          <ConversationScrollButton />
+        </Conversation>
+        {(error || fileError) && <p role="alert" className="mt-2 break-words rounded-lg bg-destructive/10 p-2 text-sm text-destructive">{fileError || error?.message}</p>}
+        {!busy && lastMessage?.role === "user" && (
+          <Button variant="outline" className="mt-2 self-start" onClick={() => {
+            clearError();
+            setActivity([]);
+            void regenerate({ messageId: lastMessage.id, body: { personId: person?.id } }).finally(refreshHistory);
+          }}>Retry last message</Button>
+        )}
+        <form onSubmit={submit} className="my-3 shrink-0 rounded-2xl border border-border bg-card p-3 sm:my-5">
+          <Textarea
+            aria-label="Message"
+            placeholder={hasReview ? "Ask about the review…" : "Write a message…"}
+            rows={2}
+            value={text}
+            maxLength={MAX_INTRO_LENGTH}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              if (!event.repeat && !busy && !readingFile) event.currentTarget.form?.requestSubmit();
+            }}
+            className="resize-none border-0 shadow-none"
+          />
+          <div className="mt-2 flex items-center gap-2">
+            {!hasReview && (
+              <>
+                <input ref={picker} type="file" accept=".pdf,application/pdf" className="hidden" onChange={(event) => {
+                  const chosen = event.target.files?.[0];
+                  if (!chosen) return;
+                  if (!chosen.name.toLowerCase().endsWith(".pdf") || chosen.size > MAX_PDF_BYTES || !chosen.size) {
+                    setFileError("Choose a PDF of up to 4 MB.");
+                    clearAttachment();
+                    return;
+                  }
+                  setFileError("");
+                  setFile(chosen);
+                }} />
+                <Button type="button" variant="outline" onClick={() => picker.current?.click()} disabled={busy || readingFile}><Paperclip /> Upload PDF</Button>
+                {file && <Button type="button" variant="ghost" className="min-w-0 max-w-56" aria-label={`Remove ${file.name}`} disabled={readingFile} onClick={clearAttachment}><span className="truncate">{file.name}</span><X /></Button>}
+              </>
+            )}
+            {busy
+              ? <Button type="button" className="ml-auto" variant="outline" aria-label="Stop response" onClick={() => void stop()}><Square /> Stop</Button>
+              : <Button type="submit" className="ml-auto" disabled={readingFile || (!file && !text.trim() && !initialPerson)}>
+                {hasReview ? "Send" : "Research and save"} <ArrowUp />
+              </Button>}
+          </div>
+        </form>
+      </div>
+      {selectedPerson && (
+        <aside id="chat-person-sheet" aria-labelledby="chat-person-name" hidden={!profileOpen}
+          className="max-h-[32%] shrink-0 overflow-y-auto overscroll-contain border-b border-border bg-popover lg:h-full lg:max-h-none lg:w-[clamp(19rem,39%,32rem)] lg:border-b-0 lg:border-l">
+          <div className="sticky top-0 z-10 flex items-start justify-between gap-2 border-b border-border bg-popover px-4 py-3 sm:px-5">
+            <h2 id="chat-person-name" className="min-w-0 self-center break-words font-heading text-2xl">{selectedPerson.name}</h2>
+            <Button type="button" variant="ghost" size="icon" aria-label="Collapse profile" onClick={() => {
+              setProfileCollapsed(true);
+              profileToggle.current?.focus();
+            }}>
+              <PanelRightClose aria-hidden="true" />
+            </Button>
+          </div>
+          <div className="px-4 py-4 sm:px-5">
+            <Link href={selectedBrief?.personUrl ?? `/people?person=${encodeURIComponent(selectedPerson.id)}`}
+              className="text-sm text-primary underline underline-offset-4">
+              Open in People
+            </Link>
+            {selectedBrief ? reviewProfiles[selectedBrief.reviewId] ?? (
+              selectedBrief.profile.researchBrief && (
+                <div className="mt-3">
+                  <ResearchBrief brief={selectedBrief.profile.researchBrief} sources={selectedBrief.profile.sources} />
+                </div>
+              )
+            ) : personProfile}
+          </div>
+        </aside>
+      )}
     </div>
   );
 }

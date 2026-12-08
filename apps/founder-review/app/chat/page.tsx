@@ -1,6 +1,5 @@
 import { readChatThreads } from "@boldcap/ingestion/chat-threads";
-import { readPersonProfileForReview } from "@boldcap/ingestion/people";
-import { readPersonReference } from "@boldcap/ingestion/person-research";
+import { readPersonProfile, readPersonProfileForReview } from "@boldcap/ingestion/people";
 import { validateUIMessages } from "ai";
 import type { Metadata } from "next";
 import { randomUUID } from "node:crypto";
@@ -23,7 +22,7 @@ export default async function Chat({ searchParams }: PageProps<"/chat">) {
   const { recent, thread } = readChatThreads(path, threadId);
   const url = thread ? undefined : z.httpUrl().max(2000).safeParse(signal).data;
   const personId = thread ? thread.personId : z.string().min(1).max(140).safeParse(requestedPerson).data;
-  const person = personId ? readPersonReference(path, personId) : null;
+  const person = personId ? readPersonProfile(path, personId) : null;
   const initialMessages = thread ? await validateUIMessages<FounderChatMessage>({
     messages: thread.messages, dataSchemas: chatDataSchemas,
   }) : [];
@@ -38,7 +37,8 @@ export default async function Chat({ searchParams }: PageProps<"/chat">) {
   return (
     <RadarShell active="/chat" viewport>
       <ReviewChat key={threadId} threadId={threadId} recent={recent} initialMessages={initialMessages}
-        initialDraft={initialDraft} person={person ?? undefined} reviewProfiles={reviewProfiles} />
+        initialDraft={initialDraft} person={person ? { id: person.id, name: person.name } : undefined}
+        personProfile={person && <PersonProfileDetails profile={person} inChat />} reviewProfiles={reviewProfiles} />
     </RadarShell>
   );
 }
