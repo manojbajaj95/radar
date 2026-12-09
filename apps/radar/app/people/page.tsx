@@ -75,43 +75,48 @@ export default async function People({ searchParams }: PageProps<"/people">) {
         <PeopleFilters filters={selection} statusOptions={statusOptions} />
 
         {items.length ? (
-          <div className="overflow-x-auto rounded-xl border border-border bg-card">
-            <table className="w-full border-collapse text-left text-sm">
-              <caption className="sr-only">People saved in Radar</caption>
-              <thead className="border-b border-border bg-muted text-muted-foreground">
-                <tr>
-                  <th scope="col" className="px-3 py-3 font-medium sm:px-5">Name</th>
-                  <th scope="col" className="w-24 px-2 py-3 font-medium sm:w-32">Status</th>
-                  <th scope="col" className="whitespace-nowrap px-2 py-3 font-medium">Human review</th>
-                  <th scope="col" className="whitespace-nowrap px-2 py-3 font-medium sm:w-36">Date Added</th>
-                  <th scope="col" className="w-20 px-3 py-3 text-right font-medium sm:w-32 sm:px-5">Signals</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {items.map((person) => (
-                  <tr key={person.id} className="hover:bg-muted/60 focus-within:bg-muted/60">
-                    <th scope="row" className="p-0 text-sm font-medium">
-                      <Link
-                        id={`person-${person.id}`}
-                        href={peopleHref(page, selection, person.id)}
-                        scroll={false}
-                        prefetch={false}
-                        className="group/profile flex min-h-13 items-center gap-2 px-3 py-2 text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 sm:px-5"
-                      >
-                        <span className="min-w-0 break-words underline-offset-4 group-hover/profile:underline">{person.name}</span>
-                        <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-primary" />
-                      </Link>
-                    </th>
-                    <td className="px-2 py-2"><PersonStatusBadge status={person.status} /></td>
-                    <td className="whitespace-nowrap px-2 py-2 text-muted-foreground">{humanReviewLabels[person.humanReviewStatus]}</td>
-                    <td className="whitespace-nowrap px-2 py-2 text-muted-foreground">
-                      <time dateTime={person.createdAt}>{dateDisplay.format(new Date(person.createdAt))}</time>
-                    </td>
-                    <td className="px-3 py-2 text-right text-muted-foreground tabular-nums sm:px-5">{count.format(person.signalCount)}</td>
+          <div className="min-w-0 rounded-xl border border-border bg-card">
+            <p className="rounded-t-xl border-b border-border px-3 py-2 text-xs text-muted-foreground min-[61rem]:hidden">
+              Scroll across to see review status, dates, and signal counts.
+            </p>
+            <div tabIndex={0} role="region" aria-label="People directory table" className="overflow-x-auto min-[61rem]:rounded-t-xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+              <table className="w-full min-w-[35rem] border-collapse text-left text-sm">
+                <caption className="sr-only">People saved in Radar</caption>
+                <thead className="border-b border-border bg-muted text-muted-foreground">
+                  <tr>
+                    <th scope="col" className="px-3 py-3 font-medium sm:px-5">Name</th>
+                    <th scope="col" className="w-24 px-2 py-3 font-medium sm:w-32">Status</th>
+                    <th scope="col" className="whitespace-nowrap px-2 py-3 font-medium">Human review</th>
+                    <th scope="col" className="whitespace-nowrap px-2 py-3 font-medium sm:w-36">Date added</th>
+                    <th scope="col" className="w-20 px-3 py-3 text-right font-medium sm:w-32 sm:px-5">Signals</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {items.map((person) => (
+                    <tr key={person.id} className="hover:bg-muted/60 focus-within:bg-muted/60">
+                      <th scope="row" className="p-0 text-sm font-medium">
+                        <Link
+                          id={`person-${person.id}`}
+                          href={peopleHref(page, selection, person.id)}
+                          scroll={false}
+                          prefetch={false}
+                          className="group/profile flex min-h-13 items-center gap-2 px-3 py-2 text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 sm:px-5"
+                        >
+                          <span className="min-w-0 [overflow-wrap:anywhere] underline-offset-4 group-hover/profile:underline">{person.name}</span>
+                          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-primary" />
+                        </Link>
+                      </th>
+                      <td className="px-2 py-2"><PersonStatusBadge status={person.status} /></td>
+                      <td className="whitespace-nowrap px-2 py-2 text-muted-foreground">{humanReviewLabels[person.humanReviewStatus]}</td>
+                      <td className="whitespace-nowrap px-2 py-2 text-muted-foreground">
+                        <time dateTime={person.createdAt}>{dateDisplay.format(new Date(person.createdAt))}</time>
+                      </td>
+                      <td className="px-3 py-2 text-right text-muted-foreground tabular-nums sm:px-5">{count.format(person.signalCount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-3 py-2 sm:px-5">
               <p className="text-sm text-muted-foreground tabular-nums">
                 {count.format(first)}–{count.format(first + items.length - 1)} of {count.format(total)}
@@ -143,6 +148,9 @@ export default async function People({ searchParams }: PageProps<"/people">) {
                 : filtered ? "Choose different filters to see more people."
                 : "People appear here when Scout ingestion can link a signal observation to a known profile identifier."}
             </p>
+            <Link href={filtered ? "/people" : "/signals"} className={cn(buttonVariants({ variant: "outline" }), "mt-4 min-h-11")}>
+              {filtered ? "Clear filters" : "View Signals"}
+            </Link>
           </section>
         )}
 
@@ -164,8 +172,8 @@ export default async function People({ searchParams }: PageProps<"/people">) {
             {profile ? (
               <PersonProfileDetails profile={profile} reviewHistory={humanReviews.length > 0 && (
                 <details className="mt-3 text-sm text-muted-foreground">
-                  <summary className="cursor-pointer">Human review history</summary>
-                  <ul className="mt-2 space-y-1">
+                  <summary className="min-h-11 cursor-pointer rounded-md py-3 focus-visible:outline-2 focus-visible:outline-ring">Human review history</summary>
+                  <ul className="space-y-2 border-l border-border pl-3 [overflow-wrap:anywhere]">
                     {humanReviews.map((review) => (
                       <li key={review.id}>
                         {review.status === "seen" ? "Marked as seen" : "Reopened"} by {review.reviewerName} · <time dateTime={review.recordedAt}>{reviewDateDisplay.format(new Date(review.recordedAt))}</time>

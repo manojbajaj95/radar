@@ -158,7 +158,7 @@ export function PersonProfileDetails({ profile, inChat = false, reviewHistory }:
   const citeReview = (sources: Source[]) => inChat ? undefined : (ids: string[]) => cite(sourceUrls(sources, ids));
   return (
     <>
-      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground tabular-nums">
         <PersonStatusBadge status={profile.status} />
         {profile.identifiers.length === 0 && <Badge variant="outline">Identity unverified</Badge>}
         <span>Added <ProfileDate value={profile.createdAt} /></span>
@@ -175,7 +175,7 @@ export function PersonProfileDetails({ profile, inChat = false, reviewHistory }:
             {links.map(({ kind, url, label }) => (
               <li key={url} className="min-w-0">
                 <a href={url} target="_blank" rel="noreferrer"
-                  className="inline-flex min-h-10 max-w-full items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-primary hover:bg-accent focus-visible:outline-2"
+                  className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-primary hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
                 >
                   <ProfileLogo kind={kind} />
                   <span className="min-w-0 break-words">{label ?? profileLabels[kind]}</span>
@@ -196,9 +196,9 @@ export function PersonProfileDetails({ profile, inChat = false, reviewHistory }:
       )}
 
       {(profile.companyAffiliations.length > 0 || profile.education.length > 0) && (
-        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+        <div className="mt-5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-4">
           {profile.companyAffiliations.length > 0 && (
-            <section className="min-w-0 rounded-lg border border-border bg-card p-4">
+            <section className="min-w-0 rounded-xl border border-border bg-card p-4 [overflow-wrap:anywhere]">
               <h3 className="font-heading text-xl">Work</h3>
               <ul className="mt-2 space-y-3 text-sm">
                 {profile.companyAffiliations.map((affiliation, index) => (
@@ -218,7 +218,7 @@ export function PersonProfileDetails({ profile, inChat = false, reviewHistory }:
             </section>
           )}
           {profile.education.length > 0 && (
-            <section className="min-w-0 rounded-lg border border-border bg-card p-4">
+            <section className="min-w-0 rounded-xl border border-border bg-card p-4 [overflow-wrap:anywhere]">
               <h3 className="font-heading text-xl">Education</h3>
               <ul className="mt-2 space-y-3 text-sm">
                 {profile.education.map((education, index) => (
@@ -242,7 +242,7 @@ export function PersonProfileDetails({ profile, inChat = false, reviewHistory }:
             <p className="mb-2 text-xs text-muted-foreground">
               Research brief · Reviewed <ProfileDate value={currentBrief.reviewedAt} /> · Saved <ProfileDate value={currentBrief.savedAt} /> · {currentBrief.approvedBy}
             </p>
-            <ResearchBrief brief={currentBrief} renderCitations={citeReview(currentBrief.sources)} />
+            <ResearchBrief brief={currentBrief} sources={currentBrief.sources} renderCitations={citeReview(currentBrief.sources)} />
           </section>
         )}
         {profile.notes && (
@@ -257,15 +257,15 @@ export function PersonProfileDetails({ profile, inChat = false, reviewHistory }:
             <h3 className="font-heading text-xl">Founder reviews</h3>
             <ul className="mt-2 divide-y divide-border">
               {reviews.map((review) => (
-                <li key={review.id} className="py-2">
+                <li key={review.id} className="py-1">
                   <details id={`review-${review.id}`}>
-                    <summary className="min-h-11 cursor-pointer rounded-sm py-2 text-sm focus-visible:outline-2">
+                    <summary className="min-h-11 cursor-pointer rounded-sm py-3 text-sm focus-visible:outline-2 focus-visible:outline-ring">
                       AI recommendation · {actionLabels[review.profile.aiAssessment.recommendation.action]} <span className="text-muted-foreground">· Saved <ProfileDate value={review.approvedAt} /></span>
                     </summary>
                     <p className="mb-2 text-xs text-muted-foreground">Reviewed <ProfileDate value={review.reviewedAt} /> · {review.approvedBy}</p>
                     {review.profile.researchBrief
-                      ? <ResearchBrief brief={review.profile.researchBrief} renderCitations={citeReview(review.profile.sources)} />
-                      : <Assessment result={review.profile} renderCitations={citeReview(review.profile.sources)} />}
+                      ? <ResearchBrief brief={review.profile.researchBrief} sources={review.profile.sources} renderCitations={citeReview(review.profile.sources)} />
+                      : <Assessment result={review.profile} sourcePrefix={`review-${review.id}-source`} renderCitations={citeReview(review.profile.sources)} />}
                   </details>
                 </li>
               ))}

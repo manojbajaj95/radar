@@ -95,9 +95,9 @@ export function ScoutRunForm({ initialSource }: { initialSource?: string }) {
   }
 
   return (
-    <section id="run-scout" aria-labelledby="run-scout-title" className="scroll-mt-4 rounded-xl border border-border bg-card px-4 py-4 sm:px-5">
+    <section id="run-scout" aria-labelledby="run-scout-title" className="scroll-mt-4 rounded-xl border border-border bg-card px-4 py-5 sm:px-5">
       <h2 id="run-scout-title" className="font-heading text-xl">Run Scout</h2>
-      <form onSubmit={run} className="mt-3 flex flex-wrap items-end gap-3">
+      <form onSubmit={run} aria-busy={running} className="mt-4 flex flex-wrap items-end gap-3">
         <label className="grid w-full min-w-0 gap-1.5 text-sm sm:w-60">
           <span>Scout source</span>
           <NativeSelect value={sourceId} disabled={running} onChange={(event) => { setSourceId(event.target.value); setResult(undefined); }}>
@@ -134,7 +134,7 @@ export function ScoutRunForm({ initialSource }: { initialSource?: string }) {
         </Button>
       </form>
       {result && (
-        <p role={result.error ? "alert" : "status"} className={result.error ? "mt-3 text-sm text-destructive" : "mt-3 text-sm text-foreground"}>
+        <p role={result.error ? "alert" : "status"} className={`mt-4 border-t border-border pt-3 text-sm leading-relaxed [overflow-wrap:anywhere] ${result.error ? "text-destructive" : "text-foreground"}`}>
           {result.message}
         </p>
       )}

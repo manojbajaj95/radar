@@ -47,7 +47,7 @@ export function RadarSearch() {
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogTrigger render={<Button variant="ghost" className="min-h-11 justify-start px-2.5 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" />}>
+      <DialogTrigger render={<Button variant="ghost" className="min-h-11 justify-start gap-2 px-2.5 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground md:border-sidebar-border md:bg-background" />}>
         <Search aria-hidden="true" /> Search
       </DialogTrigger>
       <DialogContent closeLabel="Close search" initialFocus={input} className="radar-dialog max-w-lg p-5">
@@ -55,7 +55,7 @@ export function RadarSearch() {
         <DialogDescription className="mt-1 text-sm text-muted-foreground">Find people by name or public profile URL.</DialogDescription>
         <input ref={input} type="search" aria-label="Search people" value={text} maxLength={400}
           onChange={(event) => setText(event.target.value)}
-          className="mt-4 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+          className="mt-4 min-h-11 w-full rounded-lg border border-input bg-background px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-ring sm:text-sm"
         />
         {query && (
           <div className="mt-3">
@@ -68,9 +68,9 @@ export function RadarSearch() {
                 {current.people.map(({ id, name, status }) => (
                   <li key={id}>
                     <Link href={`/people?person=${encodeURIComponent(id)}`} prefetch={false} onClick={() => changeOpen(false)}
-                      className="flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2"
+                      className="flex min-h-11 items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2"
                     >
-                      <span className="min-w-0 break-words font-medium">{name}</span>
+                      <span className="min-w-0 [overflow-wrap:anywhere] font-medium">{name}</span>
                       <span className="shrink-0 text-xs text-muted-foreground capitalize">{status}</span>
                     </Link>
                   </li>

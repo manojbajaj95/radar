@@ -1,6 +1,6 @@
 import { readSignalsPage } from "@boldcap/ingestion/signals";
 import { scoutSourceName, scoutSources } from "@boldcap/scout/source-catalog";
-import { ArrowLeft, ArrowRight, ArrowUpRight, Radar } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, ChevronRight, Radar } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -64,7 +64,7 @@ export default async function Signals({ searchParams }: PageProps<"/signals">) {
       <div className="mx-auto max-w-5xl px-4 py-8 sm:px-8 md:py-12 lg:px-12">
         <header className="mb-7 flex flex-wrap items-baseline justify-between gap-3 sm:mb-9">
           <h1 className="font-heading text-4xl tracking-tight sm:text-5xl">Signals</h1>
-          <Link href="/settings/scout" className="rounded-sm text-sm text-primary underline-offset-4 hover:underline focus-visible:outline-2">Scout sources</Link>
+          <Link href="/settings/scout" className={cn(buttonVariants({ variant: "ghost" }), "min-h-11 text-primary")}>Scout sources <ChevronRight aria-hidden="true" /></Link>
         </header>
 
         <ScoutRunForm key={initialSource ?? "default"} initialSource={initialSource} />
@@ -77,7 +77,7 @@ export default async function Signals({ searchParams }: PageProps<"/signals">) {
             </p>
           </div>
 
-          <form key={signalsHref(1, filters)} action="/signals" method="get" className="mb-4 flex flex-wrap items-end gap-3">
+          <form key={signalsHref(1, filters)} action="/signals" method="get" aria-label="Filter saved signals" className="mb-4 grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
             <label className="grid w-full min-w-0 gap-1.5 text-sm sm:w-56">
               <span>Source</span>
               <NativeSelect name="source" defaultValue={source ?? ""}>
@@ -91,7 +91,7 @@ export default async function Signals({ searchParams }: PageProps<"/signals">) {
                 {periodOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
               </NativeSelect>
             </label>
-            <div className="flex items-center gap-1">
+            <div className="col-span-2 flex items-center gap-1">
               <Button type="submit" variant="secondary" size="lg" className="min-h-11">Apply</Button>
               {filtered && <Link href="/signals" className={cn(buttonVariants({ variant: "ghost" }), "min-h-11")}>Clear</Link>}
             </div>
@@ -104,7 +104,7 @@ export default async function Signals({ searchParams }: PageProps<"/signals">) {
                   <li key={signal.url} className="grid gap-3 px-4 py-5 sm:grid-cols-[minmax(0,1fr)_8rem] sm:gap-x-6 sm:px-5">
                     <div className="min-w-0">
                       <p className="mb-1.5 text-xs font-medium text-muted-foreground">{scoutSourceName(signal.source)}</p>
-                      <h3 className="text-base font-semibold break-words">
+                      <h3 className="text-base leading-snug font-semibold [overflow-wrap:anywhere]">
                         <a href={signal.url} target="_blank" rel="noreferrer" className="rounded-sm text-foreground underline-offset-4 hover:text-primary hover:underline focus-visible:outline-2">
                           {signal.title} <ArrowUpRight aria-hidden="true" className="inline size-4 align-text-bottom text-primary" />
                         </a>
@@ -112,17 +112,17 @@ export default async function Signals({ searchParams }: PageProps<"/signals">) {
                       {(signal.people.length > 0 || signal.observedNames.length > 0) && (
                         <ul aria-label="People associated with this signal" className="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1.5 text-sm">
                           {signal.people.map(({ id, name }) => (
-                            <li key={id} className="min-w-0 break-words">
+                            <li key={id} className="min-w-0 [overflow-wrap:anywhere]">
                               <Link href={`/people?person=${encodeURIComponent(id)}`} prefetch={false} className="rounded-sm font-medium text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary focus-visible:outline-2">{name}</Link>
                             </li>
                           ))}
                           {signal.observedNames.map((name) => (
-                            <li key={`observed:${name}`} className="min-w-0 break-words text-muted-foreground">{name}</li>
+                            <li key={`observed:${name}`} className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{name}</li>
                           ))}
                         </ul>
                       )}
                     </div>
-                    <dl className="flex flex-wrap gap-x-3 gap-y-2 text-xs text-muted-foreground sm:block sm:space-y-2">
+                    <dl className="flex flex-wrap gap-x-4 gap-y-2 border-t border-border pt-2 text-xs text-muted-foreground tabular-nums sm:block sm:space-y-2 sm:border-0 sm:pt-0">
                       <div>
                         <dt>First seen</dt>
                         <dd className="mt-0.5 text-sm text-foreground"><time dateTime={signal.firstSeenAt}>{date.format(new Date(signal.firstSeenAt))}</time></dd>

@@ -21,7 +21,7 @@ export function ProfileCitations({ urls, numbers }: { urls: string[]; numbers: R
         target="_blank"
         rel="noreferrer"
         aria-label={`Source ${number} (opens in a new tab)`}
-        className="ml-1 whitespace-nowrap rounded-sm text-xs font-medium text-primary underline underline-offset-2 focus-visible:outline-2"
+        className="ml-1 whitespace-nowrap rounded-sm text-xs font-medium text-primary underline decoration-primary/50 underline-offset-2 hover:decoration-primary focus-visible:outline-2 focus-visible:outline-ring"
       >
         [{number}]
       </a>,

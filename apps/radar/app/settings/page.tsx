@@ -34,16 +34,16 @@ export default async function Settings() {
           </div>
           <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-primary" />
         </Link>
-        <section aria-labelledby="mcp-heading" className="mt-4 space-y-4 rounded-xl border border-border bg-card p-4 sm:p-5">
+        <section aria-labelledby="mcp-heading" className="mt-5 space-y-5 rounded-xl border border-border bg-card p-4 sm:p-5">
           <div>
             <h2 id="mcp-heading" className="font-heading text-xl">MCP connections</h2>
-            {endpoint && <p className="mt-1 break-all font-mono text-sm text-muted-foreground">{endpoint}</p>}
+            {endpoint && <p className="mt-2 w-fit max-w-full rounded-md border border-border bg-background px-2.5 py-2 font-mono text-sm text-muted-foreground [overflow-wrap:anywhere]">{endpoint}</p>}
           </div>
-          <div className="space-y-2">
-            <h3 className="text-sm font-semibold">Claude Code</h3>
+          <div className="space-y-3 border-t border-border pt-4">
+            <h3 className="font-heading text-lg">Claude Code</h3>
             {claudeConfig && (
               <a
-                className={cn(buttonVariants({ variant: "outline" }), "min-h-11")}
+                className={cn(buttonVariants({ variant: "outline" }), "h-auto min-h-11 max-w-full py-2 text-left whitespace-normal")}
                 href={`data:application/json;charset=utf-8,${encodeURIComponent(`${claudeConfig}\n`)}`}
                 download=".mcp.json"
               >
@@ -51,18 +51,18 @@ export default async function Settings() {
                 Download Claude Code setup
               </a>
             )}
-            <ol className="ml-5 list-decimal space-y-1 text-sm text-muted-foreground">
+            <ol className="max-w-[68ch] list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-muted-foreground">
               <li>Place the downloaded file in your project as <code>.mcp.json</code>. If the file exists, merge the <code>radar</code> entry into <code>mcpServers</code>.</li>
               <li>Open Claude Code in that project and run <code>/mcp</code>. Select Radar, then sign in to Radar and approve access.</li>
             </ol>
             <p className="text-sm text-muted-foreground">Try asking Claude to look up a person in Radar by name or public profile URL.</p>
           </div>
-          <div className="space-y-1 border-t border-border pt-4">
-            <h3 className="text-sm font-semibold">ChatGPT</h3>
-            <p className="text-sm text-muted-foreground">
+          <div className="space-y-2 border-t border-border pt-4">
+            <h3 className="font-heading text-lg">ChatGPT</h3>
+            <p className="max-w-[68ch] text-sm leading-relaxed text-muted-foreground">
               Add a custom MCP server with the HTTPS URL above and choose OAuth. Sign in to Radar when prompted and approve access.
             </p>
-            <a className="text-sm text-primary underline underline-offset-4" href="https://developers.openai.com/api/docs/guides/custom-mcp-server">
+            <a className="inline-flex min-h-11 items-center rounded-sm text-sm text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring" href="https://developers.openai.com/api/docs/guides/custom-mcp-server">
               ChatGPT custom MCP setup
             </a>
           </div>

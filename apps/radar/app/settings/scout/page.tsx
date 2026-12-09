@@ -36,7 +36,6 @@ export default async function ScoutSettings() {
           <ArrowLeft aria-hidden="true" /> Settings
         </Link>
         <h1 className="font-heading text-4xl tracking-tight sm:text-5xl">Scout sources</h1>
-        <p className="mt-3 text-sm text-muted-foreground">Radar has no weekly, monthly, or one-time sources.</p>
         <div className="mt-8 space-y-8">
           {cadenceGroups.map(({ id: cadence, label, detail }) => (
             <section key={cadence} aria-labelledby={`cadence-${cadence}`}>
@@ -47,7 +46,7 @@ export default async function ScoutSettings() {
                   const lastRun = lastCompleted.get(id);
                   const nextRun = dailySources.has(id) ? nextDailyRun : null;
                   return (
-                    <li key={id} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 px-4 py-4 sm:gap-4 sm:px-5">
+                    <li key={id} className="grid items-start gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-4 sm:px-5">
                       <div className="min-w-0">
                         <h3 className="font-heading text-lg">{name}</h3>
                         <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{description}</p>
@@ -63,7 +62,7 @@ export default async function ScoutSettings() {
                           </div>
                         </dl>
                       </div>
-                      <Link href={`/signals?run=${id}#run-scout`} className={cn(buttonVariants({ variant: "outline" }), "min-h-11 shrink-0 px-3")} aria-label={`Run ${name}`}>
+                      <Link href={`/signals?run=${id}#run-scout`} className={cn(buttonVariants({ variant: "outline" }), "min-h-11 justify-self-start px-3")} aria-label={`Run ${name}`}>
                         <Play aria-hidden="true" /> Run
                       </Link>
                     </li>

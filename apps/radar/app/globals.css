@@ -118,7 +118,8 @@
 }
 
 .radar-shell,
-.radar-dialog {
+.radar-dialog,
+.radar-access {
   color-scheme: dark;
   --radar-heading: Georgia, "Times New Roman", serif;
   --background: #141310;
@@ -149,7 +150,7 @@
   --sidebar-ring: var(--ring);
 }
 
-:is(.radar-shell, .radar-dialog) ::selection {
+:is(.radar-shell, .radar-dialog, .radar-access) ::selection {
   background: var(--primary);
   color: var(--primary-foreground);
 }

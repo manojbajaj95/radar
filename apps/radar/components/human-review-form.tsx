@@ -72,7 +72,7 @@ export function HumanReviewForm({ personId, status, reviewId }: {
       </NativeSelect>
       <DialogContent className="radar-dialog z-60 max-w-md p-5 sm:p-6" closeLabel="Close feedback" finalFocus={statusSelect}>
         <DialogTitle className="pr-10 font-heading text-2xl">{nextStatus === "seen" ? "Mark as seen" : "Reopen review"}</DialogTitle>
-        <DialogDescription className="sr-only">Enter feedback for this review status change.</DialogDescription>
+        <DialogDescription className="mt-1 text-sm text-muted-foreground">Add feedback to record why you’re changing the review status.</DialogDescription>
         <form method="post" onSubmit={submit} className="mt-4 space-y-4">
           <label className="grid gap-1.5 text-sm">
             Feedback
@@ -80,8 +80,8 @@ export function HumanReviewForm({ personId, status, reviewId }: {
           </label>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" disabled={pending} onClick={() => setNextStatus(null)}>Cancel</Button>
-            <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
+            <Button type="button" variant="ghost" className="min-h-11" disabled={pending} onClick={() => setNextStatus(null)}>Cancel</Button>
+            <Button type="submit" className="min-h-11" disabled={pending}>{pending ? "Saving…" : "Save feedback"}</Button>
           </div>
         </form>
       </DialogContent>

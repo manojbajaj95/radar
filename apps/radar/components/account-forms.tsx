@@ -47,10 +47,10 @@ export function SignInForm({ oauthQuery }: { oauthQuery?: string }) {
   }
 
   return (
-    <form className="mt-6 space-y-4" method="post" action="/api/auth/sign-in/email" onSubmit={signIn}>
+    <form className="mt-6 space-y-4" method="post" action="/api/auth/sign-in/email" onSubmit={signIn} aria-busy={pending}>
       <div className="space-y-1.5">
         <label className="text-sm font-medium" htmlFor="account-email">Email</label>
-        <Input id="account-email" name="email" type="email" autoComplete="username" required />
+        <Input id="account-email" name="email" type="email" autoComplete="username" autoCapitalize="none" spellCheck={false} required />
       </div>
       <div className="space-y-1.5">
         <label className="text-sm font-medium" htmlFor="account-password">Password</label>
@@ -85,12 +85,12 @@ export function SignOutButton() {
   }
 
   return (
-    <div>
-      <Button type="button" variant="ghost" className="min-h-11 justify-start px-2.5" onClick={signOut} disabled={pending}>
+    <div className="relative">
+      <Button type="button" variant="ghost" title="Sign out" className="size-11 px-0 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground md:w-full md:justify-start md:gap-2.5 md:px-2.5" onClick={signOut} disabled={pending}>
         <LogOut aria-hidden="true" />
-        {pending ? "Signing out…" : "Sign out"}
+        <span className="sr-only md:not-sr-only">{pending ? "Signing out…" : "Sign out"}</span>
       </Button>
-      {error && <p className="text-sm text-destructive" role="alert">Could not sign out. Try again.</p>}
+      {error && <p className="absolute top-full right-0 z-20 w-max max-w-52 rounded-md border border-border bg-popover px-2.5 py-2 text-sm text-destructive md:static md:w-auto md:border-0 md:bg-transparent" role="alert">Could not sign out. Try again.</p>}
     </div>
   );
 }

@@ -48,18 +48,18 @@ export function Assessment({ result, sourcePrefix, renderCitations }: {
   const { summary, highlights, careerPeaks, lows, recommendation } = aiAssessment;
   const cite = renderCitations ?? ((ids: string[]) => references(ids, sourcePrefix));
   return (
-    <Card className="rounded-2xl bg-card">
+    <Card className="rounded-xl bg-card [overflow-wrap:anywhere]">
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <CardTitle className="text-xl tracking-tight">{personalDetails.name.value}{cite(personalDetails.name.sourceIds)}</CardTitle>
+          <div className="min-w-0">
+            <CardTitle className="font-heading text-xl tracking-tight">{personalDetails.name.value}{cite(personalDetails.name.sourceIds)}</CardTitle>
             {companyDetails && <CardDescription className="mt-1">{companyDetails.name.value}{cite(companyDetails.name.sourceIds)}</CardDescription>}
           </div>
           <Badge className="rounded-full bg-accent px-3 text-accent-foreground">{actionLabels[recommendation.action]}</Badge>
         </div>
       </CardHeader>
       <CardContent className="space-y-6 text-sm leading-relaxed">
-        <section className="rounded-xl bg-accent p-4">
+        <section className="border-b border-border pb-4">
           <h3 className="font-semibold">AI recommendation</h3>
           <p className="mt-1">{recommendation.reason}{cite(recommendation.sourceIds)}</p>
           <p className="mt-2"><strong>Next step</strong> · {recommendation.nextStep}</p>
@@ -68,7 +68,7 @@ export function Assessment({ result, sourcePrefix, renderCitations }: {
           <h3 className="font-semibold">Summary</h3>
           <p className="mt-1">{summary}{cite(aiAssessment.summarySourceIds ?? [])}</p>
         </section>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-4">
           <section>
             <h3 className="font-semibold">Personal details</h3>
             <Details cite={cite} rows={[

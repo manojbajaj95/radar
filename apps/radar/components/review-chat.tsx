@@ -37,14 +37,14 @@ const activityLabels: Record<ResearchActivity["tool"], string> = {
 function ResearchActivityDetails({ steps, busy }: { steps: ResearchActivity[]; busy: boolean }) {
   return (
     <details className="group -mt-2 w-fit max-w-full text-sm text-muted-foreground">
-      <summary className="flex min-h-8 cursor-pointer list-none items-center gap-2 rounded-md px-1 hover:text-foreground focus-visible:outline-2 [&::-webkit-details-marker]:hidden">
-        <ChevronRight aria-hidden="true" className="size-4 group-open:rotate-90" />
+      <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 rounded-md px-2 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+        <ChevronRight aria-hidden="true" className="size-4 shrink-0 group-open:rotate-90" />
         Research activity
         {busy && <span role="status" className="inline-flex items-center gap-1.5">
           <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin motion-reduce:animate-none" /> Working…
         </span>}
       </summary>
-      <ul className="ml-2.5 space-y-1.5 border-l border-border py-1 pl-3">
+      <ul className="ml-4 space-y-2 border-l border-border py-1 pl-3 [overflow-wrap:anywhere]">
         {steps.map(({ id, tool, status, detail }) => (
           <li key={id}>
             <span className="font-medium text-foreground">{activityLabels[tool]}</span>
@@ -137,31 +137,36 @@ export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "
   return (
     <div className="flex h-full min-h-0 flex-col-reverse lg:flex-row">
       <div className="mx-auto flex min-h-0 min-w-0 w-full max-w-5xl flex-1 flex-col px-4 sm:px-6 xl:px-10">
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-b border-border py-3">
+        <div className="relative flex shrink-0 flex-wrap items-center gap-x-2 border-b border-border py-2">
+          <h1 className="mr-auto font-heading text-2xl tracking-tight">Chat</h1>
           {selectedPerson && (
-            <Button ref={profileToggle} type="button" variant="outline" aria-controls="chat-person-sheet" aria-expanded={profileOpen}
+            <Button ref={profileToggle} type="button" variant="outline" title="Profile" className="h-11 max-[380px]:size-11 max-[380px]:px-0" aria-controls="chat-person-sheet" aria-expanded={profileOpen}
               onClick={() => setProfileCollapsed(!profileCollapsed)}>
-              <PanelRight aria-hidden="true" /> Profile
+              <PanelRight aria-hidden="true" /> <span className="max-[380px]:sr-only">Profile</span>
             </Button>
           )}
-          <details className="relative">
-            <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-lg px-2.5 text-sm font-medium hover:bg-muted focus-visible:outline-2">
-              <History aria-hidden="true" className="size-4" /> Chat history
+          <details onKeyDown={(event) => {
+            if (event.key !== "Escape" || !event.currentTarget.open) return;
+            event.currentTarget.open = false;
+            event.currentTarget.querySelector("summary")?.focus();
+          }}>
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-lg px-1.5 text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring sm:gap-2 sm:px-2.5 [&::-webkit-details-marker]:hidden">
+              <History aria-hidden="true" className="size-4" /> History
             </summary>
-            <nav aria-label="Chat history" className="absolute right-0 z-10 mt-2 max-h-72 w-56 overflow-auto rounded-xl border border-border bg-popover p-1.5 shadow-lg sm:w-72">
+            <nav aria-label="Chat history" className="absolute top-full right-0 z-10 mt-1 max-h-[min(18rem,40dvh)] w-72 max-w-full overflow-auto overscroll-contain rounded-xl border border-border bg-popover p-1.5 shadow-lg">
               {recent.length ? recent.map(({ id, title }) => (
                 <Link key={id} href={`/chat?thread=${id}`} prefetch={false} aria-current={threadId === id ? "page" : undefined}
                   onClick={(event) => { const menu = event.currentTarget.closest("details"); if (menu) menu.open = false; }}
-                  className="block break-words rounded-md px-2.5 py-2 text-sm hover:bg-muted aria-[current]:bg-muted"
+                  className="flex min-h-11 items-center rounded-md px-2.5 py-2 text-sm [overflow-wrap:anywhere] hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-[current]:bg-accent aria-[current]:text-primary"
                 >{title}</Link>
               )) : <p className="px-2.5 py-2 text-sm text-muted-foreground">No saved chats yet.</p>}
             </nav>
           </details>
-          <Button variant="outline" onClick={() => router.push(`/chat?thread=${crypto.randomUUID()}`)}><Plus /> New chat</Button>
+          <Button variant="outline" className="h-11" onClick={() => router.push(`/chat?thread=${crypto.randomUUID()}`)}><Plus aria-hidden="true" /> New chat</Button>
         </div>
-        <Conversation className="min-h-0">
-          <ConversationContent className="gap-5 px-0">
-            {messages.length === 0 && <p className="pt-5 text-sm text-muted-foreground">
+        <Conversation aria-label="Conversation" className="min-h-0">
+          <ConversationContent className="gap-5 px-0 py-5 sm:py-7">
+            {messages.length === 0 && <p className="max-w-[60ch] text-sm leading-relaxed text-muted-foreground">
               {person ? <>Researching {person.name}. Add context if you have it.</>
                 : "Paste a public profile or intro, or upload a PDF deck to research a founder."}
             </p>}
@@ -171,19 +176,25 @@ export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "
               const steps = activeTurn ? activity : replyActivity;
               return (
                 <Fragment key={message.id}>
-                  <Message from={message.role} className={message.role === "assistant" ? "w-full max-w-none" : "ml-auto"}>
-                    <MessageContent className="w-full space-y-3">
+                  <Message from={message.role} className={message.role === "assistant" ? "w-full max-w-[75ch]" : "ml-auto max-w-[min(90%,65ch)]"}>
+                    <MessageContent className="w-full gap-3 leading-relaxed [overflow-wrap:anywhere]">
+                      <span className="sr-only">{message.role === "user" ? "You" : "Radar"}</span>
                       {message.parts.map((part, index) => {
                         const key = `${message.id}-${index}`;
                         if (part.type === "text") return <p key={key} className="whitespace-pre-wrap break-words">{part.text}</p>;
-                        if (part.type === "file") return <p key={key} className="flex items-center gap-2 break-all text-sm"><Paperclip className="size-4 shrink-0" />{part.filename || "Pitch deck"}</p>;
+                        if (part.type === "file") return (
+                          <p key={key} className="flex min-w-0 items-center gap-2 text-sm">
+                            <Paperclip aria-hidden="true" className="size-4 shrink-0" />
+                            <span className="min-w-0 truncate" title={part.filename}>{part.filename || "Pitch deck"}</span>
+                          </p>
+                        );
                         if (part.type !== "data-research") return null;
                         const result = part.data;
                         if (result.kind === "clarification") return <p key={key}>{result.question}</p>;
                         if (result.kind === "answer") return <MessageResponse key={key}>{result.reply}</MessageResponse>;
                         return (
                           <Button key={key} type="button" variant="outline" aria-controls="chat-person-sheet"
-                            className="h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left"
+                            className="h-auto min-h-11 max-w-full whitespace-normal py-2 text-left"
                             aria-expanded={profileOpen && selectedBrief?.reviewId === result.reviewId}
                             onClick={() => {
                               setSelectedReviewId(result.reviewId);
@@ -196,7 +207,7 @@ export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "
                       })}
                     </MessageContent>
                   </Message>
-                  {message.role === "user" && (steps?.length || (activeTurn && busy)) &&
+                  {message.role === "user" && (Boolean(steps?.length) || (activeTurn && busy)) &&
                     <ResearchActivityDetails steps={steps ?? []} busy={activeTurn && busy} />}
                 </Fragment>
               );
@@ -206,13 +217,13 @@ export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "
         </Conversation>
         {(error || fileError) && <p role="alert" className="mt-2 break-words rounded-lg bg-destructive/10 p-2 text-sm text-destructive">{fileError || error?.message}</p>}
         {!busy && lastMessage?.role === "user" && (
-          <Button variant="outline" className="mt-2 self-start" onClick={() => {
+          <Button variant="outline" className="mt-2 min-h-11 self-start" onClick={() => {
             clearError();
             setActivity([]);
             void regenerate({ messageId: lastMessage.id, body: { personId: person?.id } }).finally(refreshHistory);
           }}>Retry last message</Button>
         )}
-        <form onSubmit={submit} className="my-3 shrink-0 rounded-2xl border border-border bg-card p-3 sm:my-5">
+        <form onSubmit={submit} className="my-3 shrink-0 rounded-2xl border border-border bg-card p-2 sm:my-5 sm:p-3">
           <Textarea
             aria-label="Message"
             placeholder={hasReview ? "Ask about the review…" : "Write a message…"}
@@ -225,9 +236,16 @@ export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "
               event.preventDefault();
               if (!event.repeat && !busy && !readingFile) event.currentTarget.form?.requestSubmit();
             }}
-            className="resize-none border-0 shadow-none"
+            className="resize-none border-0 text-base shadow-none sm:text-sm"
           />
-          <div className="mt-2 flex items-center gap-2">
+          {file && (
+            <div className="mt-2 flex min-w-0 items-center gap-2 rounded-lg border border-border pl-2.5">
+              <Paperclip aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate text-sm" title={file.name}>{file.name}</span>
+              <Button type="button" variant="ghost" size="icon" className="size-11" aria-label={`Remove ${file.name}`} disabled={readingFile} onClick={clearAttachment}><X aria-hidden="true" /></Button>
+            </div>
+          )}
+          <div className="mt-2 flex flex-wrap items-center gap-x-1 gap-y-1.5 sm:gap-x-2">
             {!hasReview && (
               <>
                 <input ref={picker} type="file" accept=".pdf,application/pdf" className="hidden" onChange={(event) => {
@@ -241,14 +259,13 @@ export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "
                   setFileError("");
                   setFile(chosen);
                 }} />
-                <Button type="button" variant="outline" onClick={() => picker.current?.click()} disabled={busy || readingFile}><Paperclip /> Upload PDF</Button>
-                {file && <Button type="button" variant="ghost" className="min-w-0 max-w-56" aria-label={`Remove ${file.name}`} disabled={readingFile} onClick={clearAttachment}><span className="truncate">{file.name}</span><X /></Button>}
+                <Button type="button" variant="ghost" className="h-11 px-1.5 sm:px-2.5" onClick={() => picker.current?.click()} disabled={busy || readingFile}><Paperclip aria-hidden="true" /> {file ? "Replace PDF" : "Upload PDF"}</Button>
               </>
             )}
             {busy
-              ? <Button type="button" className="ml-auto" variant="outline" aria-label="Stop response" onClick={() => void stop()}><Square /> Stop</Button>
-              : <Button type="submit" className="ml-auto" disabled={readingFile || (!file && !text.trim() && !initialPerson)}>
-                {hasReview ? "Send" : "Research and save"} <ArrowUp />
+              ? <Button type="button" className="ml-auto h-11" variant="outline" aria-label="Stop response" onClick={() => void stop()}><Square aria-hidden="true" /> Stop</Button>
+              : <Button type="submit" className="ml-auto h-11 max-w-full px-2 whitespace-normal sm:px-2.5" disabled={readingFile || (!file && !text.trim() && !initialPerson)}>
+                {readingFile ? "Reading PDF…" : hasReview ? "Send" : "Research and save"} <ArrowUp aria-hidden="true" />
               </Button>}
           </div>
         </form>
@@ -258,7 +275,7 @@ export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "
           className="max-h-[32%] shrink-0 overflow-y-auto overscroll-contain border-b border-border bg-popover lg:h-full lg:max-h-none lg:w-[clamp(19rem,39%,32rem)] lg:border-b-0 lg:border-l">
           <div className="sticky top-0 z-10 flex items-start justify-between gap-2 border-b border-border bg-popover px-4 py-3 sm:px-5">
             <h2 id="chat-person-name" className="min-w-0 self-center break-words font-heading text-2xl">{selectedPerson.name}</h2>
-            <Button type="button" variant="ghost" size="icon" aria-label="Collapse profile" onClick={() => {
+            <Button type="button" variant="ghost" size="icon" className="size-11" aria-label="Collapse profile" onClick={() => {
               setProfileCollapsed(true);
               profileToggle.current?.focus();
             }}>

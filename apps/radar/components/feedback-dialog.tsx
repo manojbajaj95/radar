@@ -11,12 +11,12 @@ export function FeedbackDialog() {
   return (
     <Dialog>
       <DialogTrigger render={
-        <Button type="button" variant="ghost" className="min-h-11 justify-start px-2.5 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground">
+        <Button type="button" variant="ghost" title="Feedback" className="size-11 px-0 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground md:w-full md:justify-start md:gap-2.5 md:px-2.5">
           <MessageSquarePlus aria-hidden="true" />
-          Feedback
+          <span className="sr-only md:not-sr-only">Feedback</span>
         </Button>
       } />
-      <DialogContent closeLabel="Close feedback" className="max-w-lg p-6">
+      <DialogContent closeLabel="Close feedback" className="radar-dialog max-w-lg p-5 sm:p-6">
         <DialogTitle className="pr-10 font-heading text-2xl">Feedback</DialogTitle>
         <DialogDescription className="mt-1 text-sm text-muted-foreground">
           This form is a preview. Closing it clears the fields.

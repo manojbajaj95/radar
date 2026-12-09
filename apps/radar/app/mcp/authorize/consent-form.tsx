@@ -34,10 +34,11 @@ export function ConsentForm({ oauthQuery }: { oauthQuery: string }) {
   return (
     <div className="mt-6 space-y-3">
       {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" onClick={() => decide(true)} disabled={pending}>Allow access</Button>
-        <Button type="button" variant="outline" onClick={() => decide(false)} disabled={pending}>Deny</Button>
+      <div aria-busy={pending} className="flex flex-wrap gap-2 border-t border-border pt-4">
+        <Button type="button" className="min-h-11" onClick={() => decide(true)} disabled={pending}>Allow access</Button>
+        <Button type="button" variant="outline" className="min-h-11" onClick={() => decide(false)} disabled={pending}>Deny</Button>
       </div>
+      {pending && <p role="status" className="text-sm text-muted-foreground">Saving your choice…</p>}
     </div>
   );
 }

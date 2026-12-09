@@ -16,11 +16,11 @@ export function ResearchBrief({ brief, sources = [], renderCitations }: {
 }) {
   const revisitTrigger = brief.recommendation.revisitTrigger?.replace(/^revisit when\b[\s:,]+/i, "");
   const byId = new Map(sources.map((source) => [source.id, source]));
-  const sourcesFor = (ids: string[]) => ids.flatMap((id) => {
+  const sourcesFor = (ids: string[]) => [...new Set(ids)].flatMap((id) => {
     const source = byId.get(id);
     if (!source?.url) return [];
     return [<a key={id} href={source.url} target="_blank" rel="noreferrer"
-      className="text-primary underline underline-offset-4">{source.label}</a>];
+      className="rounded-sm text-primary underline decoration-primary/50 underline-offset-4 hover:decoration-primary focus-visible:outline-2 focus-visible:outline-ring">{source.label}</a>];
   });
   const evidence = (ids: string[]) => {
     if (renderCitations) return renderCitations(ids);
@@ -29,11 +29,13 @@ export function ResearchBrief({ brief, sources = [], renderCitations }: {
   };
 
   return (
-    <div className="space-y-5 break-words">
+    <div className="space-y-6 leading-relaxed [overflow-wrap:anywhere]">
       <header className="border-b border-border pb-4">
-        <p className="text-xs font-medium text-muted-foreground">AI recommendation</p>
-        <h2 className="mt-1 font-heading text-3xl">{actionLabels[brief.recommendation.action]}</h2>
-        <p className="mt-1 text-sm">{brief.recommendation.reason}{renderCitations && evidence(brief.recommendation.sourceIds)}</p>
+        <h2 className="flex flex-wrap items-baseline gap-x-2 gap-y-1 font-heading text-3xl">
+          {actionLabels[brief.recommendation.action]}
+          <span className="font-sans text-xs font-medium text-muted-foreground">AI recommendation</span>
+        </h2>
+        <p className="mt-2 text-sm">{brief.recommendation.reason}{renderCitations && evidence(brief.recommendation.sourceIds)}</p>
         {!renderCitations && evidence(brief.recommendation.sourceIds)}
         {brief.recommendation.action === "WATCH" && revisitTrigger && (
           <p className="mt-3 text-sm"><strong>Revisit when</strong> {revisitTrigger}</p>
@@ -42,7 +44,7 @@ export function ResearchBrief({ brief, sources = [], renderCitations }: {
       <section>
         <h3 className="font-heading text-xl">Profile summary</h3>
         {brief.profileSummary.length ? (
-          <ul className="mt-2 space-y-2 text-sm">
+          <ul className="mt-2 list-disc space-y-2 pl-4 text-sm marker:text-muted-foreground">
             {brief.profileSummary.map(({ text, sourceIds }, i) => <li key={i}>{text}{evidence(sourceIds)}</li>)}
           </ul>
         ) : <p className="mt-1 text-sm text-muted-foreground">There wasn’t enough cited evidence for a profile summary.</p>}
@@ -54,9 +56,9 @@ export function ResearchBrief({ brief, sources = [], renderCitations }: {
         <section key={title}>
           <h3 className="font-heading text-xl">{title}</h3>
           {items.length ? (
-            <ul className="mt-2 space-y-3 text-sm">
+            <ul className="mt-2 divide-y divide-border text-sm">
               {items.map(({ observation, read, sourceIds }, i) => (
-                <li key={i}>
+                <li key={i} className="py-3 first:pt-0 last:pb-0">
                   <p className="font-medium">{observation}{renderCitations && evidence(sourceIds)}</p>
                   <p className="mt-0.5 text-muted-foreground">{read}</p>
                   {!renderCitations && evidence(sourceIds)}

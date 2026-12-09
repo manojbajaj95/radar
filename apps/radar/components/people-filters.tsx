@@ -22,8 +22,8 @@ export function PeopleFilters({ filters, statusOptions }: {
   }
 
   return (
-    <div role="group" aria-label="Filter people" className="mb-4 flex flex-wrap items-end justify-end gap-3">
-      <label className="grid min-w-28 gap-1.5 text-sm font-medium">
+    <div role="group" aria-label="Filter people" className="mb-4 grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
+      <label className="grid min-w-0 gap-1.5 text-sm font-medium sm:w-32">
         Status
         <NativeSelect name="status" value={selection.status ?? "all"} onChange={(event) => {
           const status = statusOptions.find(({ value }) => value === event.target.value)?.value;
@@ -32,7 +32,7 @@ export function PeopleFilters({ filters, statusOptions }: {
           {statusOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
         </NativeSelect>
       </label>
-      <label className="grid min-w-36 gap-1.5 text-sm font-medium">
+      <label className="grid min-w-0 gap-1.5 text-sm font-medium sm:w-40">
         Human review
         <NativeSelect name="review" value={selection.humanReview ?? "all"} onChange={(event) => {
           const humanReview = humanReviewStatusSchema.safeParse(event.target.value).data;
@@ -42,8 +42,8 @@ export function PeopleFilters({ filters, statusOptions }: {
           {humanReviewStatusSchema.options.map((value) => <option key={value} value={value}>{humanReviewLabels[value]}</option>)}
         </NativeSelect>
       </label>
-      <label className="grid min-w-36 gap-1.5 text-sm font-medium">
-        Date Added
+      <label className="col-span-2 grid min-w-0 gap-1.5 text-sm font-medium sm:w-40">
+        Date added
         <NativeSelect name="date" value={selection.date} onChange={(event) => {
           const date = peopleDateOptions.find(({ value }) => value === event.target.value)?.value ?? "all";
           apply({ ...selection, date });

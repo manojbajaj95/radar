@@ -20,7 +20,7 @@ export function DialogContent({ children, className, closeLabel = "Close profile
         {...props}
       >
         {children}
-        <DialogPrimitive.Close render={<Button variant="ghost" size="icon-lg" className="absolute top-3 right-3 size-11" aria-label={closeLabel} />}>
+        <DialogPrimitive.Close render={<Button variant="ghost" size="icon-lg" className="absolute top-3 right-3 size-11 bg-popover" aria-label={closeLabel} />}>
           <X aria-hidden="true" />
         </DialogPrimitive.Close>
       </DialogPrimitive.Popup>
