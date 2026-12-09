@@ -1,11 +1,11 @@
-import type { ResearchBrief as Brief } from "@boldcap/domain/research-brief";
+import type { SavedResearchBrief as Brief } from "@boldcap/domain/research-brief";
 import type { ReactNode } from "react";
 import { actionLabels, type Source } from "@/lib/review";
 
 export function researchBriefSourceIds(brief: Brief) {
   return [
     ...brief.recommendation.sourceIds,
-    ...[...brief.profileSummary, ...brief.strengths, ...brief.concerns].flatMap(({ sourceIds }) => sourceIds),
+    ...[...brief.profileSummary, ...brief.strengths, ...(brief.concerns ?? [])].flatMap(({ sourceIds }) => sourceIds),
   ];
 }
 
@@ -51,25 +51,23 @@ export function ResearchBrief({ brief, sources = [], renderCitations }: {
       </section>
       {[
         { title: "Why we’re interested", items: brief.strengths },
-        { title: "Why we’d hesitate", items: brief.concerns },
-      ].map(({ title, items }) => (
+        { title: "Why we’d hesitate", items: brief.concerns ?? [] },
+      ].map(({ title, items }) => items.length > 0 && (
         <section key={title}>
           <h3 className="font-heading text-xl">{title}</h3>
-          {items.length ? (
-            <ul className="mt-2 divide-y divide-border text-sm">
-              {items.map(({ observation, read, sourceIds }, i) => (
-                <li key={i} className="py-3 first:pt-0 last:pb-0">
-                  <p className="font-medium">{observation}{renderCitations && evidence(sourceIds)}</p>
-                  <p className="mt-0.5 text-muted-foreground">{read}</p>
-                  {!renderCitations && evidence(sourceIds)}
-                </li>
-              ))}
-            </ul>
-          ) : <p className="mt-1 text-sm text-muted-foreground">No supported findings.</p>}
+          <ul className="mt-2 divide-y divide-border text-sm">
+            {items.map(({ observation, read, sourceIds }, i) => (
+              <li key={i} className="py-3 first:pt-0 last:pb-0">
+                <p className="font-medium">{observation}{renderCitations && evidence(sourceIds)}</p>
+                <p className="mt-0.5 text-muted-foreground">{read}</p>
+                {!renderCitations && evidence(sourceIds)}
+              </li>
+            ))}
+          </ul>
         </section>
       ))}
       {[
-        { title: "What’s unclear", items: brief.unknowns },
+        { title: "What’s unclear", items: brief.unknowns ?? [] },
         { title: "What to ask next", items: brief.nextQuestions },
       ].map(({ title, items }) => items.length > 0 && (
         <section key={title}>

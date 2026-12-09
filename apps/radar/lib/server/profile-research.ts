@@ -20,7 +20,7 @@ export function prepareResearchBrief(person: { id: string; name: string }, outpu
     const source = byId.get(id);
     return source?.kind === "web" && !!source.excerpt;
   });
-  const validateFindings = (items: typeof output.strengths) => items.map((item) => ({ ...item, sourceIds: known(item.sourceIds) }))
+  const strengths = output.strengths.map((item) => ({ ...item, sourceIds: known(item.sourceIds) }))
     .filter((item) => hasWebEvidence(item.sourceIds));
   const recommendation = { ...output.recommendation, sourceIds: known(output.recommendation.sourceIds) };
   if (recommendation.action === "WATCH" ? !recommendation.revisitTrigger :
@@ -29,11 +29,11 @@ export function prepareResearchBrief(person: { id: string; name: string }, outpu
   }
 
   const brief = researchBriefSchema.parse({
-    ...output, profileSummary, strengths: validateFindings(output.strengths), concerns: validateFindings(output.concerns), recommendation,
+    ...output, profileSummary, strengths, recommendation,
   });
   const cited = new Set([
     ...brief.recommendation.sourceIds,
-    ...[...brief.profileSummary, ...brief.strengths, ...brief.concerns].flatMap((item) => item.sourceIds),
+    ...[...brief.profileSummary, ...brief.strengths].flatMap((item) => item.sourceIds),
   ]);
   return founderProfileSchema.parse({
     personalDetails: { name: { value: person.name, sourceIds: [] }, identityMatch: "matched", notes: [] },

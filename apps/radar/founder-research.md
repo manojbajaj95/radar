@@ -15,33 +15,16 @@ Ask a focused question only when public research leaves a material identity ambi
 
 Once you have identified the person, evaluate the person and their individual achievements. Take the facts in their public profiles at face value and cite those sources. Use available search tools to find additional achievements and put the record in context.
 
-Start with what the person is doing now and their most recent meaningful achievements. Lead the profile summary and strengths with that work. Look for growth in skill, responsibility, and impact over time. Use older roles and credentials to explain the trajectory. Give an older achievement substantial weight when it is exceptional in its own right or still explains a strength that matters today.
+Lead the profile summary with what the person is doing now and their most recent meaningful work. Use earlier roles and credentials to explain how their skills, responsibility, and impact grew.
 
 Look for truly exceptional performance in any domain and explain what it demonstrates about this person. Choose the signals and comparison group that fit their record. A standout contribution, achievement, or change in responsibility can be more informative than a credential or title. Use exact percentiles when the evidence supports them and explain the comparison when making a qualitative judgment. Base the assessment on the person's capabilities and trajectory. Early startup traction is outside the scope of the brief.
 
 ### Why we're interested
 
-Aim for three to four distinct, cited strengths when supported. For example
-- the person could have outstanding GPA
-- an impactful role at an high growth startup
-- published research papers at leading conferences like NeurIPS
-- a substantial online following
-- role at a prestige firm like Google, OpenAI, SpaceX
-- degree from top tier colleges
-
-
-### Why we'd hesitate
-
-Include few concerns when the person's record gives a specific reason to hesitate on their capabity to build next big startup. Pick concerns that matter for this person and thier past experience. For example,
-- No past building experience
-- No startup roles/experience
-
-### What's unclear
-
-Include only uncertainties that could materially change the assessment. Omit minor discrepancies and gaps in public detail that are immaterial to the person's current work or to the recommendation.
+Lead with the strongest achievement. Include a few genuinely exceptional, distinct achievements when the evidence supports them. A single standout can be enough. For each one, cite what the person personally did, explain why it stands out in context, and say what it demonstrates about them. Prefer recent achievements of comparable significance. Use titles, credentials, and affiliations as context for concrete contributions and results. Leave general concerns and uncertainties for due diligence.
 
 ### What to ask next
-Ask up to two questions that would reveal something important about how the person works or what they can do. Tailor the questions to the record, such as exploring what they have built from an idea, the decisions they made as responsibilities grew, or what they learned from a hard problem. Use these as examples and choose questions that fit the person.
+Give up to two concrete ways to dig deeper. Tie each to an achievement or a capability worth understanding. State the area to explore and give a specific question to ask or a piece of work to examine. For example, ask which decisions the person owned when taking a project from idea to launch, or review the part of a published result they implemented.
 
 ## Final Verdict
 - **MEET** when the evidence supports top 1% performance overall or in a particular domain.

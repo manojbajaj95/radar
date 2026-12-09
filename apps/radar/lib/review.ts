@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { researchBriefSchema, reviewSourceSchema } from "@boldcap/domain/research-brief";
+import { savedResearchBriefSchema, reviewSourceSchema } from "@boldcap/domain/research-brief";
 
 export const MAX_PDF_BYTES = 4 * 1024 * 1024;
 export const MAX_INTRO_LENGTH = 8_000;
@@ -91,7 +91,7 @@ export const founderProfileInputSchema = z.object({
   }),
 });
 
-export const founderProfileSchema = founderProfileInputSchema.extend({ sources: z.array(reviewSourceSchema), researchBrief: researchBriefSchema.optional() });
+export const founderProfileSchema = founderProfileInputSchema.extend({ sources: z.array(reviewSourceSchema), researchBrief: savedResearchBriefSchema.optional() });
 
 export type FounderProfileInput = z.infer<typeof founderProfileInputSchema>;
 export type FounderProfile = z.infer<typeof founderProfileSchema>;

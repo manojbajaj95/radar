@@ -3,7 +3,7 @@ import {
   humanReviewStatusSchema, personRecordSchema, personStatusSchema,
   type HumanReviewStatus, type PersonRecord, type PersonStatus,
 } from "@boldcap/domain/person";
-import { researchBriefSchema, reviewSourceSchema, type ResearchBrief, type ReviewSource } from "@boldcap/domain/research-brief";
+import { savedResearchBriefSchema, reviewSourceSchema, type SavedResearchBrief, type ReviewSource } from "@boldcap/domain/research-brief";
 import type { ExaPersonResearch } from "@boldcap/research/exa";
 import { z } from "zod";
 import { assertRadarSchema, readRadarDatabase, writeRadarDatabase } from "./database.ts";
@@ -68,8 +68,8 @@ function readHumanReviews(db: DatabaseSync, personId: string): HumanReview[] {
   }));
 }
 
-const savedResearchBriefSchema = z.object({
-  researchBrief: researchBriefSchema,
+const savedReviewSchema = z.object({
+  researchBrief: savedResearchBriefSchema,
   sources: z.array(reviewSourceSchema),
 });
 
@@ -80,7 +80,7 @@ export type PersonProfile = PersonRecord & {
   signals: { url: string; source: string; title: string; occurredAt: string | null; firstLinkedAt: string }[];
   enrichmentFindings: ExaPersonResearch["findings"];
   reviews: { id: string; reviewedAt: string; approvedAt: string; approvedBy: string; profileJson: string }[];
-  researchBrief?: ResearchBrief & {
+  researchBrief?: SavedResearchBrief & {
     reviewId: string; savedAt: string; reviewedAt: string; approvedBy: string; sources: ReviewSource[];
   };
 };
@@ -92,7 +92,7 @@ export function searchRadarPeople(path: string, query: string, limit: number) {
 
 function latestResearchBrief(reviews: PersonProfile["reviews"]): PersonProfile["researchBrief"] {
   for (const review of reviews) {
-    const result = savedResearchBriefSchema.safeParse(JSON.parse(review.profileJson));
+    const result = savedReviewSchema.safeParse(JSON.parse(review.profileJson));
     if (result.success) {
       return {
         ...result.data.researchBrief,

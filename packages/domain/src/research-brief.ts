@@ -7,8 +7,6 @@ const finding = z.object({ observation: line, read: line, sourceIds: sourceIds.m
 export const researchBriefSchema = z.object({
   profileSummary: z.array(z.object({ text: line, sourceIds: sourceIds.min(1) })).max(4),
   strengths: z.array(finding).max(4),
-  concerns: z.array(finding).max(4),
-  unknowns: z.array(line).max(4),
   nextQuestions: z.array(line).max(2),
   recommendation: z.object({
     action: z.enum(["MEET", "WATCH", "PASS"]),
@@ -18,7 +16,13 @@ export const researchBriefSchema = z.object({
   }),
 });
 
+export const savedResearchBriefSchema = researchBriefSchema.extend({
+  concerns: z.array(finding).max(4).optional(),
+  unknowns: z.array(line).max(4).optional(),
+});
+
 export type ResearchBrief = z.infer<typeof researchBriefSchema>;
+export type SavedResearchBrief = z.infer<typeof savedResearchBriefSchema>;
 
 export const reviewSourceSchema = z.object({
   id: z.string(),
