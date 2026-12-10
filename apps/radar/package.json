@@ -29,6 +29,7 @@
     "@streamdown/code": "^2.0.1",
     "@streamdown/math": "^1.0.4",
     "@streamdown/mermaid": "^1.0.4",
+    "@svar-ui/react-kanban": "2.7.0",
     "ai": "7.0.173",
     "better-auth": "1.7.29",
     "better-call": "1.4.6",

@@ -1,0 +1,45 @@
+.feedback-kanban .wx-willow-dark-theme {
+  --wx-background: var(--card);
+  --wx-color-font: var(--foreground);
+  --wx-color-font-alt: var(--muted-foreground);
+  --wx-color-primary: var(--primary);
+  --wx-kanban-bg: var(--background);
+  --wx-kanban-column-bg: var(--muted);
+  --wx-kanban-card-bg: var(--card);
+  --wx-kanban-border-color: var(--border);
+  --wx-kanban-drop-placeholder-bg: var(--accent);
+  --wx-kanban-card-shadow: none;
+  --wx-kanban-card-shadow-hover: none;
+  font-family: inherit;
+}
+
+.feedback-kanban .wx-card {
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  cursor: pointer;
+}
+
+.feedback-kanban .wx-card:hover {
+  border-color: var(--muted-foreground);
+}
+
+.feedback-kanban .wx-card:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+@media (width < 1024px) {
+  .feedback-kanban .wx-board .wx-content {
+    flex-direction: column;
+  }
+
+  .feedback-kanban .wx-board .wx-column:not(.wx-collapsed) {
+    flex: none;
+    min-width: 0;
+  }
+
+  .feedback-kanban .wx-board .wx-column.wx-collapsed {
+    position: static;
+    height: auto;
+  }
+}

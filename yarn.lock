@@ -1788,6 +1788,230 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@svar-ui/core-locales@npm:2.6.1":
+  version: 2.6.1
+  resolution: "@svar-ui/core-locales@npm:2.6.1"
+  checksum: 10c0/83cdb2527395eebfd7065e5991262d06ffba7701778fe8ac176ddfdc04799a27f5c8e20cabd70d4468d5eba6053ec2ff295837bda451c25aee9dc3333fe8ee3a
+  languageName: node
+  linkType: hard
+
+"@svar-ui/editor-locales@npm:2.7.0":
+  version: 2.7.0
+  resolution: "@svar-ui/editor-locales@npm:2.7.0"
+  checksum: 10c0/191a79225ab85b34954203726b9c364415cddfab3a773848ec332ef3f901805e143ff57f657bcdf8e16dbcf59cf01baf019c33d4753ffbd7601bd8dba5565f98
+  languageName: node
+  linkType: hard
+
+"@svar-ui/excel-import-locales@npm:2.7.0":
+  version: 2.7.0
+  resolution: "@svar-ui/excel-import-locales@npm:2.7.0"
+  checksum: 10c0/e8a86d969c302faa74b2c45ea9f124277d79b62d8beb2e3c6cbd0a60ffd3987d97b000ee7ab1618010aa68ef7e67b76827dfabeda179e8dace36a1dcfa0ebd9e
+  languageName: node
+  linkType: hard
+
+"@svar-ui/excel-import-store@npm:2.7.0":
+  version: 2.7.0
+  resolution: "@svar-ui/excel-import-store@npm:2.7.0"
+  dependencies:
+    "@svar-ui/lib-dom": "npm:0.14.0"
+    xlsx-reader-lite: "npm:0.2.1"
+  checksum: 10c0/bd47c9aa99c17d9c95157a6ed38be1b522a6b86b1d55320b0bfe55cc0401a69ed5ddea0aaf322952e9736127b360987bfaf9f75d93112b3398eed08361c07a65
+  languageName: node
+  linkType: hard
+
+"@svar-ui/export-popup-locales@npm:2.7.0":
+  version: 2.7.0
+  resolution: "@svar-ui/export-popup-locales@npm:2.7.0"
+  checksum: 10c0/d8ad9313518ac3d23c42020a1916fc68dfc0a34e3fb9cfa31b36cb08e4f6adac0e7a92c50adc911f9fe4bbffefb8ca6b63a382dd8655734bd8a0eb43759f22d2
+  languageName: node
+  linkType: hard
+
+"@svar-ui/kanban-locales@npm:2.7.0":
+  version: 2.7.0
+  resolution: "@svar-ui/kanban-locales@npm:2.7.0"
+  checksum: 10c0/693e9b187388f6c7d9ceff35c93ebe4fd1b11a4ec639443e669ce8feb548b2fdb3df717f2c84824b4bb4652b3971eccc3269726c1bd93205fb4a7c6da53cb5e4
+  languageName: node
+  linkType: hard
+
+"@svar-ui/kanban-provider@npm:2.7.0":
+  version: 2.7.0
+  resolution: "@svar-ui/kanban-provider@npm:2.7.0"
+  checksum: 10c0/bad8233bd238919ab9d9652c98736eb8c8d5a3b693263351cfc1b6f2a4330137ace409a79e3f8459c63d9ea40ea6e97c0efcca2c77b73bd0a43ec11fc7f8f216
+  languageName: node
+  linkType: hard
+
+"@svar-ui/kanban-store@npm:2.7.0":
+  version: 2.7.0
+  resolution: "@svar-ui/kanban-store@npm:2.7.0"
+  dependencies:
+    "@svar-ui/lib-dom": "npm:0.14.0"
+    "@svar-ui/lib-state": "npm:1.9.7"
+  checksum: 10c0/7eba066177eb3e01a29966b004a3eeb3e77723190ef03d91faca786c08d1871367706aac8d2632a6203b31518b05cf64d9c512a80b15482a899bb4babda7f350
+  languageName: node
+  linkType: hard
+
+"@svar-ui/lib-dom@npm:0.14.0":
+  version: 0.14.0
+  resolution: "@svar-ui/lib-dom@npm:0.14.0"
+  checksum: 10c0/4e4ed3d7089debcab97eed839e2f69950db9692296911315490d5a68c075cbee027f276db5476e7128dd9d3c075b0a8dd7b1d6e1cfe77b391180d38ae432084b
+  languageName: node
+  linkType: hard
+
+"@svar-ui/lib-dom@npm:^0.11.1":
+  version: 0.11.1
+  resolution: "@svar-ui/lib-dom@npm:0.11.1"
+  checksum: 10c0/8804d81e9a460f76da6111138989a2e8d0d71e450b2776c60aafc8e451258d49c90a3537db6129706f1d5d36fc83c2716a3b254a14e2081e47b6bf0741dab3d2
+  languageName: node
+  linkType: hard
+
+"@svar-ui/lib-dom@npm:^0.12.1":
+  version: 0.12.2
+  resolution: "@svar-ui/lib-dom@npm:0.12.2"
+  checksum: 10c0/3feb3ee6ebe07600524c296374d4f4af4b0cf5e7027060b863b15a7121e4bed6577bb99a6e7d2b1149935c921b817882158d9e3620c0eef051ad1e5e28872a32
+  languageName: node
+  linkType: hard
+
+"@svar-ui/lib-react@npm:1.2.2":
+  version: 1.2.2
+  resolution: "@svar-ui/lib-react@npm:1.2.2"
+  dependencies:
+    "@svar-ui/lib-dom": "npm:^0.11.1"
+  checksum: 10c0/bf1dcea86ee06582eef230da1dd679bfde66ec25e627c9475ddf07f57fbb33bc2a57697c8c419015f2371ca031006544621d353e09cb2f4f3c37bb9a1ed5f2ff
+  languageName: node
+  linkType: hard
+
+"@svar-ui/lib-react@npm:1.3.1":
+  version: 1.3.1
+  resolution: "@svar-ui/lib-react@npm:1.3.1"
+  dependencies:
+    "@svar-ui/lib-dom": "npm:^0.12.1"
+  checksum: 10c0/e1b4dbb8265b95bcdcedd7a6ba565d37e632344ec3f8e6a9889cc45650ac955cdc6c3eeb91bcfbee804504dba2d26a8afd294a39e93944433bf73e0a570882e9
+  languageName: node
+  linkType: hard
+
+"@svar-ui/lib-state@npm:1.9.7":
+  version: 1.9.7
+  resolution: "@svar-ui/lib-state@npm:1.9.7"
+  checksum: 10c0/06672702c83a3007c9b0d528c417b694e025c27f4c5e20d890c90b7fe9551eae695187055979a662e2cf4a113c0dc8317fe79509291ecd7f52b9b02bb46a7174
+  languageName: node
+  linkType: hard
+
+"@svar-ui/react-core@npm:2.6.1":
+  version: 2.6.1
+  resolution: "@svar-ui/react-core@npm:2.6.1"
+  dependencies:
+    "@svar-ui/core-locales": "npm:2.6.1"
+    "@svar-ui/lib-dom": "npm:0.14.0"
+    "@svar-ui/lib-react": "npm:1.2.2"
+  peerDependencies:
+    react: ">=18"
+    react-dom: ">=18"
+  checksum: 10c0/afa7215c31f380e68cd1811c06504c4bcd9ddc69af4661286381b0f62bd3ada5bde4115ad1c73f9fd8fcbaae08af44bf7e4666cc1363e9112c0cd814bb77465f
+  languageName: node
+  linkType: hard
+
+"@svar-ui/react-editor@npm:2.7.0":
+  version: 2.7.0
+  resolution: "@svar-ui/react-editor@npm:2.7.0"
+  dependencies:
+    "@svar-ui/editor-locales": "npm:2.7.0"
+    "@svar-ui/lib-dom": "npm:0.14.0"
+    "@svar-ui/lib-react": "npm:1.3.1"
+    "@svar-ui/lib-state": "npm:1.9.7"
+    "@svar-ui/react-core": "npm:2.6.1"
+    "@svar-ui/react-toolbar": "npm:2.6.1"
+  peerDependencies:
+    react: ">=18"
+    react-dom: ">=18"
+  checksum: 10c0/7d9f482517a2a39c91aa3a771834f8fb7142a14b2f7cb6035cbd77e9160c93801b50006a75731f8abd59e7df25b606c49c0e0a2efc6767a225e32e57168cee9b
+  languageName: node
+  linkType: hard
+
+"@svar-ui/react-excel-import@npm:2.7.0":
+  version: 2.7.0
+  resolution: "@svar-ui/react-excel-import@npm:2.7.0"
+  dependencies:
+    "@svar-ui/excel-import-locales": "npm:2.7.0"
+    "@svar-ui/excel-import-store": "npm:2.7.0"
+    "@svar-ui/lib-dom": "npm:0.14.0"
+    "@svar-ui/lib-react": "npm:1.3.1"
+    "@svar-ui/react-core": "npm:2.6.1"
+  peerDependencies:
+    react: ">=18"
+    react-dom: ">=18"
+  checksum: 10c0/a9749a1f4abb8295a2edd4fb8ec83260ef344a0b7370284e6fee0ff9f7b9a3ef9a45627e5ad09fbd3d12f1579820758b375fc0698c274cf3b550090b4ae8bf97
+  languageName: node
+  linkType: hard
+
+"@svar-ui/react-export-popup@npm:2.7.0":
+  version: 2.7.0
+  resolution: "@svar-ui/react-export-popup@npm:2.7.0"
+  dependencies:
+    "@svar-ui/core-locales": "npm:2.6.1"
+    "@svar-ui/export-popup-locales": "npm:2.7.0"
+    "@svar-ui/lib-dom": "npm:0.14.0"
+    "@svar-ui/lib-react": "npm:1.3.1"
+    "@svar-ui/react-core": "npm:2.6.1"
+  peerDependencies:
+    react: ">=18"
+    react-dom: ">=18"
+  checksum: 10c0/f0bbcf6eb41a1b331af92be71c23156d5bced03dfe16cebac38daa26daa275dde6119f0da542c3f7b1f26423072017e00a9ade67a877db0fd9d263705229f740
+  languageName: node
+  linkType: hard
+
+"@svar-ui/react-kanban@npm:2.7.0":
+  version: 2.7.0
+  resolution: "@svar-ui/react-kanban@npm:2.7.0"
+  dependencies:
+    "@svar-ui/core-locales": "npm:2.6.1"
+    "@svar-ui/kanban-locales": "npm:2.7.0"
+    "@svar-ui/kanban-provider": "npm:2.7.0"
+    "@svar-ui/kanban-store": "npm:2.7.0"
+    "@svar-ui/lib-dom": "npm:0.14.0"
+    "@svar-ui/lib-react": "npm:1.3.1"
+    "@svar-ui/lib-state": "npm:1.9.7"
+    "@svar-ui/react-core": "npm:2.6.1"
+    "@svar-ui/react-editor": "npm:2.7.0"
+    "@svar-ui/react-excel-import": "npm:2.7.0"
+    "@svar-ui/react-export-popup": "npm:2.7.0"
+    "@svar-ui/react-menu": "npm:2.6.1"
+    "@svar-ui/react-toolbar": "npm:2.6.1"
+    xlsx-writer-lite: "npm:0.2.0"
+  peerDependencies:
+    react: ">=18"
+    react-dom: ">=18"
+  checksum: 10c0/a5e82877131eaeff8cec3b3d53ca6ec4fd71f894116a581ceb7d48b00e09baf01bd100b758e3bd7751fb768dc2ad3c97b7ea4d69dee8bd62e4313d921502899d
+  languageName: node
+  linkType: hard
+
+"@svar-ui/react-menu@npm:2.6.1":
+  version: 2.6.1
+  resolution: "@svar-ui/react-menu@npm:2.6.1"
+  dependencies:
+    "@svar-ui/core-locales": "npm:2.6.1"
+    "@svar-ui/lib-dom": "npm:0.14.0"
+    "@svar-ui/react-core": "npm:2.6.1"
+  peerDependencies:
+    react: ">=18"
+    react-dom: ">=18"
+  checksum: 10c0/6ae8e311c4b5b35b21de2c0a8447c177688f79c044bdace3efd1dc0e92ec98c9eab114bb48dbe70b13046724510dac70ca4a2e19fa4963531b01108f0e6140d6
+  languageName: node
+  linkType: hard
+
+"@svar-ui/react-toolbar@npm:2.6.1":
+  version: 2.6.1
+  resolution: "@svar-ui/react-toolbar@npm:2.6.1"
+  dependencies:
+    "@svar-ui/core-locales": "npm:2.6.1"
+    "@svar-ui/lib-dom": "npm:0.14.0"
+    "@svar-ui/react-core": "npm:2.6.1"
+  peerDependencies:
+    react: ">=18"
+    react-dom: ">=18"
+  checksum: 10c0/8e3ee3da7278f83ed1030e35ccd497684fb306c4c1d6adcdef6c23de8c75f0470e511a8de61b33c1cc50dc10657266a10aefa6823157a59b8410e7cbf1d763d3
+  languageName: node
+  linkType: hard
+
 "@swc/helpers@npm:0.5.23":
   version: 0.5.23
   resolution: "@swc/helpers@npm:0.5.23"
@@ -3892,6 +4116,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"fflate@npm:^0.8.2":
+  version: 0.8.4
+  resolution: "fflate@npm:0.8.4"
+  checksum: 10c0/3153e13bf21afc3456eead0e895d12d964bfd89e36e67e2be1fb4197835b0618ef4f606049b4b712cc88aaada1175806d9821d7853adfc9cc8e7bc5e6a24e815
+  languageName: node
+  linkType: hard
+
 "figures@npm:^6.1.0":
   version: 6.1.0
   resolution: "figures@npm:6.1.0"
@@ -4356,7 +4587,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"inherits@npm:~2.0.4":
+"inherits@npm:^2.0.3, inherits@npm:^2.0.4, inherits@npm:~2.0.4":
   version: 2.0.4
   resolution: "inherits@npm:2.0.4"
   checksum: 10c0/4e531f648b29039fb7426fb94075e6545faa1eb9fe83c29f0b6d9e7263aceb4289d2d4557db0d428188eeb449cc7c5e77b0a0b2c4e248ff2a65933a0dee49ef2
@@ -6338,6 +6569,7 @@ __metadata:
     "@streamdown/code": "npm:^2.0.1"
     "@streamdown/math": "npm:^1.0.4"
     "@streamdown/mermaid": "npm:^1.0.4"
+    "@svar-ui/react-kanban": "npm:2.7.0"
     "@tailwindcss/turbopack": "npm:4.3.3"
     "@types/node": "npm:26.6.6"
     "@types/react": "npm:^19"
@@ -6400,6 +6632,17 @@ __metadata:
   version: 19.3.1
   resolution: "react@npm:19.3.1"
   checksum: 10c0/f0ed036d1223562c09c8347858ca712733ea6e27a30db709ee9c3f3f176d3e9e767afce735d59956addf3d030102e256bba82dea635fc1bdb0e01107e98fef10
+  languageName: node
+  linkType: hard
+
+"readable-stream@npm:2 || 3":
+  version: 3.6.2
+  resolution: "readable-stream@npm:3.6.2"
+  dependencies:
+    inherits: "npm:^2.0.3"
+    string_decoder: "npm:^1.1.1"
+    util-deprecate: "npm:^1.0.1"
+  checksum: 10c0/e37be5c79c376fdd088a45fa31ea2e423e5d48854be7a22a58869b4e84d25047b193f6acb54f1012331e1bcd667ffb569c01b99d36b0bd59658fb33f513511b7
   languageName: node
   linkType: hard
 
@@ -6677,6 +6920,13 @@ __metadata:
   version: 1.3.3
   resolution: "rw@npm:1.3.3"
   checksum: 10c0/b1e1ef37d1e79d9dc7050787866e30b6ddcb2625149276045c262c6b4d53075ddc35f387a856a8e76f0d0df59f4cd58fe24707e40797ebee66e542b840ed6a53
+  languageName: node
+  linkType: hard
+
+"safe-buffer@npm:~5.2.0":
+  version: 5.2.1
+  resolution: "safe-buffer@npm:5.2.1"
+  checksum: 10c0/6501914237c0a86e9675d4e51d89ca3c21ffd6a31642efeba25ad65720bce6921c9e7e974e5be91a786b25aa058b5303285d3c15dbabf983a919f5f630d349f3
   languageName: node
   linkType: hard
 
@@ -7086,6 +7336,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"string_decoder@npm:^1.1.1":
+  version: 1.4.0
+  resolution: "string_decoder@npm:1.4.0"
+  dependencies:
+    safe-buffer: "npm:~5.2.0"
+  checksum: 10c0/048db9f40e6dd96595a8f46eaa114d6e2d2f6f1d1f82ff37ec3a0fb150870b6d849456595f62e91b5a9d54a6e640c5912a2654cc4b95a72e8df63456292f2f3d
+  languageName: node
+  linkType: hard
+
 "stringify-entities@npm:^4.0.0":
   version: 4.0.5
   resolution: "stringify-entities@npm:4.0.5"
@@ -7237,6 +7496,16 @@ __metadata:
   languageName: node
   linkType: hard
 
+"through2@npm:^3.0.1":
+  version: 3.0.2
+  resolution: "through2@npm:3.0.2"
+  dependencies:
+    inherits: "npm:^2.0.4"
+    readable-stream: "npm:2 || 3"
+  checksum: 10c0/8ea17efa2ce5b78ef5c52d08e29d0dbdad9c321c2add5192bba3434cae25b2319bf9cdac1c54c3bfbd721438a30565ca6f3f19eb79f62341dafc5a12429d2ccc
+  languageName: node
+  linkType: hard
+
 "tiny-invariant@npm:^1.3.3":
   version: 1.3.3
   resolution: "tiny-invariant@npm:1.3.3"
@@ -7330,6 +7599,15 @@ __metadata:
   version: 1.4.0
   resolution: "tw-animate-css@npm:1.4.0"
   checksum: 10c0/6cfbc19ccc73883ec80ef1f9147f43e736cb01ee99c8172968b37eb81b720523d30e38b1a96aef92db3c586d864204db5510b51744ddacbbf0ad8e3c7fb56ec7
+  languageName: node
+  linkType: hard
+
+"txml@npm:^5.2.1":
+  version: 5.2.1
+  resolution: "txml@npm:5.2.1"
+  dependencies:
+    through2: "npm:^3.0.1"
+  checksum: 10c0/2295a41c2136d7e8d7fee08e6422221b2568c06f918ee274a4b5504596d7214cb47ebf61cde4c5c8454da5139343481a8632200c03d092985083d39aed430c7e
   languageName: node
   linkType: hard
 
@@ -7511,7 +7789,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"util-deprecate@npm:^1.0.2":
+"util-deprecate@npm:^1.0.1, util-deprecate@npm:^1.0.2":
   version: 1.0.2
   resolution: "util-deprecate@npm:1.0.2"
   checksum: 10c0/41a5bdd214df2f6c3ecf8622745e4a366c4adced864bc3c833739791aeeeb1838119af7daed4ba36428114b5c67dcda034a79c882e97e43c03e66a4dd7389942
@@ -7614,6 +7892,25 @@ __metadata:
     is-wsl: "npm:^3.1.0"
     powershell-utils: "npm:^0.2.0"
   checksum: 10c0/535a7684d63d9dd0b4349997f81ebb38705809031f354bd0d3ec2e74ebaf94d21f2fbbf4f149e1832474827867ced07b5aadc256a17f9cfd3e70d2f9047dee8e
+  languageName: node
+  linkType: hard
+
+"xlsx-reader-lite@npm:0.2.1":
+  version: 0.2.1
+  resolution: "xlsx-reader-lite@npm:0.2.1"
+  dependencies:
+    fflate: "npm:^0.8.2"
+    txml: "npm:^5.2.1"
+  checksum: 10c0/9161a58ae5f14a36a1622989171b47ddebf709152cc101e4a9081de39f96ba46428d6f689d6f746f9754e2344e047b803c58cab896f65790bf4afcc430dc8f5a
+  languageName: node
+  linkType: hard
+
+"xlsx-writer-lite@npm:0.2.0":
+  version: 0.2.0
+  resolution: "xlsx-writer-lite@npm:0.2.0"
+  dependencies:
+    fflate: "npm:^0.8.2"
+  checksum: 10c0/1580b262665bfba9eb0afbc1f9790bc8fa5f35544a05b3e04791c3c66cc6a42f3cfa9a03699d901fd1916adc05445dc457aec6c1927315f4c35e437069cddbcb
   languageName: node
   linkType: hard
 

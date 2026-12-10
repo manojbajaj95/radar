@@ -1,9 +1,8 @@
-import { MessageSquare, Radar, Settings, UsersRound } from "lucide-react";
+import { MessageSquare, MessageSquarePlus, Radar, Settings, UsersRound } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { SignOutButton } from "@/components/account-forms";
-import { FeedbackDialog } from "@/components/feedback-dialog";
 import { RadarSearch } from "@/components/radar-search";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -16,7 +15,7 @@ const sections = [
 ] as const;
 
 export function RadarShell({ active, children, viewport = false }: {
-  active: typeof sections[number]["href"] | "/settings/scout";
+  active: typeof sections[number]["href"] | "/settings/scout" | "/feedback";
   children: ReactNode;
   viewport?: boolean;
 }) {
@@ -47,7 +46,15 @@ export function RadarShell({ active, children, viewport = false }: {
             ))}
           </nav>
           <div className="flex shrink-0 gap-0.5 border-l border-sidebar-border pl-1 md:flex-col md:gap-1 md:border-t md:border-l-0 md:pt-3 md:pl-0">
-            <FeedbackDialog />
+            <Link
+              href="/feedback"
+              aria-current={active === "/feedback" ? "page" : undefined}
+              title="Feedback"
+              className={cn(buttonVariants({ variant: "ghost" }), "size-11 px-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground aria-[current]:border-sidebar-border aria-[current]:bg-sidebar-accent aria-[current]:text-sidebar-primary md:w-full md:justify-start md:gap-2.5 md:px-2.5")}
+            >
+              <MessageSquarePlus aria-hidden="true" />
+              <span className="sr-only md:not-sr-only">Feedback</span>
+            </Link>
             <SignOutButton />
           </div>
         </div>
