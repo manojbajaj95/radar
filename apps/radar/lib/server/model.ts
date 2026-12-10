@@ -15,7 +15,6 @@ export function reviewModel() {
     return {
       model: subq.chatModel("subq-savant-1.4"),
       providerOptions: undefined,
-      initialSearchToolChoice: "auto" as const,
       separateStructuredOutput: true,
     };
   }
@@ -28,7 +27,6 @@ export function reviewModel() {
   return {
     model: openrouter.chat(modelId, { parallelToolCalls: false }),
     providerOptions: { openrouter: { reasoning: { effort: "high" } } },
-    initialSearchToolChoice: "required" as const,
     separateStructuredOutput: false,
   };
 }

@@ -30,7 +30,7 @@ Radar's MCP tools are available at `/api/mcp` over Streamable HTTP with OAuth. O
 
 Use `crm_search_person` to look for a matching Person and saved Exa findings. If needed, `exa_enrich_person` takes public identity clues and returns a receipt for `crm_save_person`. Saving checks the corroborated identifiers against Radar again and returns conflicts for review. `web_search` returns evidence, citation IDs, and a signed receipt. Pass those receipts with the cited brief, confirmed Person ID, and a stable review UUID to `crm_save_founder_review`. A retry with the same UUID returns the saved review.
 
-Set `HARVEST_API_KEY` in server configuration to enable LinkedIn lookups in Chat.
+Radar Chat uses the [agent prompt](apps/radar/radar-agent.md) and loads the [founder-review skill](apps/radar/skills/founder-review/SKILL.md) when you start a review.
 
 ## Local Scout ingestion
 
