@@ -7,7 +7,6 @@ export const peopleQuerySchema = z.string().trim().min(1).max(peopleQueryLimit);
 export type PublicPersonCandidate = { title: string; url: string; excerpt?: string };
 export type PeopleSearchResponse = {
   people: ReturnType<typeof searchRadarPeople>;
-  publicPeople?: PublicPersonCandidate[] | null;
 };
 
 export function publicPeopleHref(query: string) {

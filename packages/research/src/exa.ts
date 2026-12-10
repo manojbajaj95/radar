@@ -33,14 +33,12 @@ export async function searchScoutPeople(input: AuthorResearchInput, apiKey: stri
 export async function searchExaPeople(
   { query, limit, highlightCharacters }: { query: string; limit: number; highlightCharacters: number },
   apiKey: string,
-  signal?: AbortSignal,
 ) {
-  const timeout = AbortSignal.timeout(15_000);
   const response = await fetch("https://api.exa.ai/search", {
     method: "POST",
     headers: { "x-api-key": apiKey, "content-type": "application/json" },
     redirect: "error",
-    signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
+    signal: AbortSignal.timeout(15_000),
     body: JSON.stringify({
       type: "lite",
       category: "people",
