@@ -202,7 +202,7 @@ function applyProfile(db: DatabaseSync, input: EnrichInput, research: Research) 
   const id = existing ?? randomUUID();
   const now = new Date().toISOString();
   if (!existing) {
-    const { name, status, summary, notes, ...details } = personRecordSchema.omit({ id: true }).parse(observation.person);
+    const { name, status, summary, notes, ...details } = personRecordSchema.omit({ id: true }).parse({ ...observation.person, status: "new" });
     db.prepare(`
       INSERT INTO people (id, name, status, summary, notes, profile_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `).run(id, name, status, summary ?? null, notes ?? null, JSON.stringify(details), now, now);

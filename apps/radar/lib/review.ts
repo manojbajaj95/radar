@@ -4,7 +4,7 @@ import { savedResearchBriefSchema, reviewSourceSchema } from "@boldcap/domain/re
 export const MAX_PDF_BYTES = 4 * 1024 * 1024;
 export const MAX_INTRO_LENGTH = 8_000;
 export const actions = ["MEET", "WATCH", "PASS"] as const;
-export const actionLabels = { MEET: "Meet", WATCH: "Watch", PASS: "Pass", NEEDS_RESEARCH: "Needs research" } as const;
+export const actionLabels = { MEET: "Meet", WATCH: "Watch", PASS: "Pass", NEW: "New", NEEDS_RESEARCH: "Needs research" } as const;
 
 const httpUrl = z.url({ protocol: /^https?$/ }).max(400);
 const founderSubjectSchema = z.object({

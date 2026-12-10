@@ -5,7 +5,7 @@ import { researchBriefSchema, type ResearchBrief } from "@boldcap/domain/researc
 import { actionLabels, founderProfileSchema, type Source } from "@/lib/review";
 import { RequestError } from "./request";
 
-const personStatusByAction = { MEET: "meet", WATCH: "watch", PASS: "pass" } as const;
+const personStatusByAction = { MEET: "meet", WATCH: "watch", PASS: "pass", NEW: "new" } as const;
 
 export function researchReviewId(requestId: string, intake: object) {
   const hash = createHash("sha256").update(JSON.stringify({ requestId, ...intake })).digest("hex");
@@ -43,7 +43,8 @@ export function prepareResearchBrief(person: { id: string; name: string }, outpu
       highlights: [],
       lows: [],
       recommendation: {
-        action: recommendation.action, reason: recommendation.reason.slice(0, 750), sourceIds: recommendation.sourceIds,
+        action: recommendation.action === "NEW" ? "NEEDS_RESEARCH" : recommendation.action,
+        reason: recommendation.reason.slice(0, 750), sourceIds: recommendation.sourceIds,
         nextStep: (recommendation.revisitTrigger ?? brief.nextQuestions[0] ?? actionLabels[recommendation.action]).slice(0, 400),
       },
     },
@@ -68,10 +69,13 @@ function decodeSavedResearchReview(row: { personId: string; name: string; profil
 export async function saveResearchReview(database: string, personId: string, reviewId: string, brief: ResearchBrief, sources: Source[]) {
   const { id, name } = readPersonResearchContext(database, personId);
   const profile = prepareResearchBrief({ id, name }, brief, sources);
+  const recommendation = profile.researchBrief?.recommendation;
   const now = new Date().toISOString();
   const review = {
     id: reviewId,
-    researchStatus: personStatusByAction[brief.recommendation.action],
+    pipelineChange: recommendation?.sourceIds.length
+      ? { stage: personStatusByAction[recommendation.action], feedback: recommendation.reason }
+      : undefined,
     reviewedAt: now, approvedAt: now, approvedBy: "Radar research agent", profileJson: JSON.stringify(profile),
   };
   saveFounderReview(database, { ...review, target: { id, create: false }, existingPersonOnly: true });

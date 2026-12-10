@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { personStatusSchema, type Person, type PersonStatus } from "@boldcap/domain/person";
 
 import { migrateRadarDatabase, readRadarDatabase } from "./database.ts";
+import { appendPipelineStageChange } from "./people.ts";
 import { identifierOwnerQuery, identifierOwners, profileIdentifiers } from "./person-identifiers.ts";
 
 function matchPerson(db: DatabaseSync, person: Person, evidenceUrl: string) {
@@ -43,7 +44,10 @@ export function saveFounderReview(path: string, review: {
   reviewedAt: string;
   approvedAt: string;
   approvedBy: string;
-} & ({ person: Person; evidenceUrl: string } | { existingPersonOnly: true; researchStatus?: Exclude<PersonStatus, "new"> })) {
+} & ({ person: Person; evidenceUrl: string } | {
+  existingPersonOnly: true;
+  pipelineChange?: { stage: PersonStatus; feedback: string };
+})) {
   mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path, { enableForeignKeyConstraints: true, timeout: 5000 });
   try {
@@ -58,8 +62,11 @@ export function saveFounderReview(path: string, review: {
       return { id: String(previous.person_id), reviewId: review.id };
     }
 
+    const existing = "existingPersonOnly" in review
+      ? db.prepare("SELECT status FROM people WHERE id = ?").get(review.target.id)
+      : undefined;
     if ("existingPersonOnly" in review) {
-      if (review.target.create || !db.prepare("SELECT 1 FROM people WHERE id = ?").get(review.target.id)) {
+      if (review.target.create || !existing) {
         throw new FounderReviewConflict("The selected Person is no longer available. Start a new review.");
       }
     } else {
@@ -88,9 +95,14 @@ export function saveFounderReview(path: string, review: {
       INSERT INTO founder_reviews (id, person_id, reviewed_at, approved_at, approved_by, profile_json)
       VALUES (?, ?, ?, ?, ?, ?)
     `).run(review.id, review.target.id, review.reviewedAt, review.approvedAt, review.approvedBy, review.profileJson);
-    if ("existingPersonOnly" in review && review.researchStatus) {
-      db.prepare("UPDATE people SET status = ?, updated_at = MAX(updated_at, ?) WHERE id = ?")
-        .run(review.researchStatus, review.approvedAt, review.target.id);
+    if ("existingPersonOnly" in review && review.pipelineChange) {
+      appendPipelineStageChange(db, {
+        ...review.pipelineChange,
+        personId: review.target.id,
+        previousStage: personStatusSchema.parse(existing?.status),
+        actor: { kind: "radar", id: "radar-research", name: "Radar", reviewId: review.id },
+        recordedAt: review.approvedAt,
+      });
     }
     db.exec("COMMIT");
     return { id: review.target.id, reviewId: review.id };

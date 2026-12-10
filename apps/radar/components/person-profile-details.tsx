@@ -10,9 +10,9 @@ import { Assessment } from "@/components/assessment";
 import { ProfileCitations, profileCitationNumbers, sourceUrls } from "@/components/profile-citations";
 import { ResearchBrief, researchBriefSourceIds } from "@/components/research-brief";
 import { profileLogoPaths } from "@/lib/profile-logo-paths";
+import { personStatusLabels } from "@/lib/people-filters";
 import { actionLabels, founderProfileSchema, type Source } from "@/lib/review";
 
-export const personStatusLabels: Record<PersonStatus, string> = { new: "New", watch: "Watch", meet: "Meet", pass: "Pass" };
 const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
 const profileLabels: Record<PersonLink["kind"], string> = {
   github: "GitHub", linkedin: "LinkedIn", orcid: "ORCID", x: "X",
@@ -133,9 +133,10 @@ function PersonEvidences({ profile, reviews, citationNumbers }: {
   );
 }
 
-export function PersonProfileDetails({ profile, inChat = false, reviewHistory }: {
+export function PersonProfileDetails({ profile, inChat = false, pipelineStage, reviewHistory }: {
   profile: PersonProfile;
   inChat?: boolean;
+  pipelineStage?: ReactNode;
   reviewHistory?: ReactNode;
 }) {
   const currentBrief = profile.researchBrief;
@@ -159,7 +160,7 @@ export function PersonProfileDetails({ profile, inChat = false, reviewHistory }:
   return (
     <>
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground tabular-nums">
-        <PersonStatusBadge status={profile.status} />
+        {pipelineStage ?? <PersonStatusBadge status={profile.status} />}
         {profile.identifiers.length === 0 && <Badge variant="outline">Identity unverified</Badge>}
         <span>Added <ProfileDate value={profile.createdAt} /></span>
         {profile.updatedAt !== profile.createdAt && <span>Updated <ProfileDate value={profile.updatedAt} /></span>}

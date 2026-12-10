@@ -30,3 +30,4 @@ Give up to two concrete ways to dig deeper. Tie each to an achievement or a capa
 - **MEET** when the evidence supports top 1% performance overall or in a particular domain.
 - **WATCH** when the evidence supports top 10% performance and falls short of the MEET bar, or when a material evidence gap prevents a confident recommendation. Give a concrete revisit trigger.
 - **PASS** when cited evidence gives an affirmative reason to pass.
+- **NEW** when cited evidence invalidates the basis for an earlier stage and the team should start its review again.

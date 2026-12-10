@@ -4,8 +4,13 @@ import { humanReviewStatusSchema, type PersonStatus } from "@boldcap/domain/pers
 import { useRouter } from "next/navigation";
 import { startTransition, useOptimistic } from "react";
 
-import { NativeSelect } from "@/components/ui/native-field";
+import { PeopleSelect } from "@/components/people-select";
 import { humanReviewLabels, peopleDateOptions, peopleHref, type PeopleFilterSelection } from "@/lib/people-filters";
+
+const reviewOptions = [
+  { value: "all" as const, label: "All" },
+  ...humanReviewStatusSchema.options.map((value) => ({ value, label: humanReviewLabels[value] })),
+];
 
 export function PeopleFilters({ filters, statusOptions }: {
   filters: PeopleFilterSelection;
@@ -22,35 +27,13 @@ export function PeopleFilters({ filters, statusOptions }: {
   }
 
   return (
-    <div role="group" aria-label="Filter people" className="mb-4 grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
-      <label className="grid min-w-0 gap-1.5 text-sm font-medium sm:w-32">
-        Status
-        <NativeSelect name="status" value={selection.status ?? "all"} onChange={(event) => {
-          const status = statusOptions.find(({ value }) => value === event.target.value)?.value;
-          apply({ ...selection, status: status === "all" ? undefined : status });
-        }}>
-          {statusOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-        </NativeSelect>
-      </label>
-      <label className="grid min-w-0 gap-1.5 text-sm font-medium sm:w-40">
-        Human review
-        <NativeSelect name="review" value={selection.humanReview ?? "all"} onChange={(event) => {
-          const humanReview = humanReviewStatusSchema.safeParse(event.target.value).data;
-          apply({ ...selection, humanReview });
-        }}>
-          <option value="all">All</option>
-          {humanReviewStatusSchema.options.map((value) => <option key={value} value={value}>{humanReviewLabels[value]}</option>)}
-        </NativeSelect>
-      </label>
-      <label className="col-span-2 grid min-w-0 gap-1.5 text-sm font-medium sm:w-40">
-        Date added
-        <NativeSelect name="date" value={selection.date} onChange={(event) => {
-          const date = peopleDateOptions.find(({ value }) => value === event.target.value)?.value ?? "all";
-          apply({ ...selection, date });
-        }}>
-          {peopleDateOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-        </NativeSelect>
-      </label>
+    <div role="group" aria-label="Filter people" className="mb-5 grid max-w-lg grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-3">
+      <PeopleSelect label="Pipeline stage" options={statusOptions} value={selection.status ?? "all"}
+        onChange={(status) => apply({ ...selection, status: status === "all" ? undefined : status })} />
+      <PeopleSelect label="Human review" options={reviewOptions} value={selection.humanReview ?? "all"}
+        onChange={(humanReview) => apply({ ...selection, humanReview: humanReview === "all" ? undefined : humanReview })} />
+      <PeopleSelect label="Date added" options={peopleDateOptions} value={selection.date}
+        onChange={(date) => apply({ ...selection, date })} />
     </div>
   );
 }

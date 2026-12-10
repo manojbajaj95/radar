@@ -6,11 +6,12 @@ import Link from "next/link";
 
 import { HumanReviewForm } from "@/components/human-review-form";
 import { PeopleFilters } from "@/components/people-filters";
-import { PersonProfileDetails, PersonStatusBadge, personStatusLabels } from "@/components/person-profile-details";
+import { PersonProfileDetails, PersonStatusBadge } from "@/components/person-profile-details";
+import { PipelineStageForm } from "@/components/pipeline-stage-form";
 import { PersonSheet } from "@/components/person-sheet";
 import { RadarShell } from "@/components/radar-shell";
 import { buttonVariants } from "@/components/ui/button";
-import { humanReviewLabels, peopleDateOptions, peopleHref, type PeopleDateFilter } from "@/lib/people-filters";
+import { humanReviewLabels, peopleDateOptions, peopleHref, personStatusLabels, type PeopleDateFilter } from "@/lib/people-filters";
 import { assertLocalRadarPage, radarDatabasePath } from "@/lib/server/radar-database";
 import { cn } from "@/lib/utils";
 
@@ -55,7 +56,7 @@ export default async function People({ searchParams }: PageProps<"/people">) {
   const dateRange = peopleDateRange(date, new Date());
   const personId = typeof filters.person === "string" ? filters.person : undefined;
   const pageNumber = Number.isSafeInteger(requestedPage) ? requestedPage : 1;
-  const { databaseAvailable, items, page, pageCount, profile, total, humanReviews } = readPeoplePage(
+  const { databaseAvailable, items, page, pageCount, profile, total, humanReviews, pipelineStageChanges } = readPeoplePage(
     radarDatabasePath(), pageNumber, pageSize, personId, status, dateRange, humanReview,
   );
   const currentReview = humanReviews[0];
@@ -85,7 +86,7 @@ export default async function People({ searchParams }: PageProps<"/people">) {
                 <thead className="border-b border-border bg-muted text-muted-foreground">
                   <tr>
                     <th scope="col" className="px-3 py-3 font-medium sm:px-5">Name</th>
-                    <th scope="col" className="w-24 px-2 py-3 font-medium sm:w-32">Status</th>
+                    <th scope="col" className="w-24 px-2 py-3 font-medium sm:w-32">Pipeline stage</th>
                     <th scope="col" className="whitespace-nowrap px-2 py-3 font-medium">Human review</th>
                     <th scope="col" className="whitespace-nowrap px-2 py-3 font-medium sm:w-36">Date added</th>
                     <th scope="col" className="w-20 px-3 py-3 text-right font-medium sm:w-32 sm:px-5">Signals</th>
@@ -170,18 +171,39 @@ export default async function People({ searchParams }: PageProps<"/people">) {
             )}
           >
             {profile ? (
-              <PersonProfileDetails profile={profile} reviewHistory={humanReviews.length > 0 && (
-                <details className="mt-3 text-sm text-muted-foreground">
-                  <summary className="min-h-11 cursor-pointer rounded-md py-3 focus-visible:outline-2 focus-visible:outline-ring">Human review history</summary>
-                  <ul className="space-y-2 border-l border-border pl-3 [overflow-wrap:anywhere]">
-                    {humanReviews.map((review) => (
-                      <li key={review.id}>
-                        {review.status === "seen" ? "Marked as seen" : "Reopened"} by {review.reviewerName} · <time dateTime={review.recordedAt}>{reviewDateDisplay.format(new Date(review.recordedAt))}</time>
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              )} />
+              <PersonProfileDetails profile={profile} pipelineStage={
+                <PipelineStageForm personId={profile.id} stage={profile.status} changeId={pipelineStageChanges[0]?.id ?? null} />
+              } reviewHistory={<>
+                {pipelineStageChanges.length > 0 && (
+                  <details className="text-sm">
+                    <summary className="min-h-11 cursor-pointer rounded-md py-3 focus-visible:outline-2 focus-visible:outline-ring">Pipeline history</summary>
+                    <ol className="divide-y divide-border [overflow-wrap:anywhere]">
+                      {pipelineStageChanges.map((change) => (
+                        <li key={change.id} className="py-2">
+                          <p>{personStatusLabels[change.previousStage]} to {personStatusLabels[change.stage]} · {change.actorName}</p>
+                          <p className="text-muted-foreground">{change.feedback}</p>
+                          <p className="text-xs text-muted-foreground">
+                            <time dateTime={change.recordedAt}>{reviewDateDisplay.format(new Date(change.recordedAt))}</time>
+                            {change.reviewId && <> · <a className="underline underline-offset-4" href={`#review-${change.reviewId}`}>Research brief</a></>}
+                          </p>
+                        </li>
+                      ))}
+                    </ol>
+                  </details>
+                )}
+                {humanReviews.length > 0 && (
+                  <details className="mt-3 text-sm text-muted-foreground">
+                    <summary className="min-h-11 cursor-pointer rounded-md py-3 focus-visible:outline-2 focus-visible:outline-ring">Human review history</summary>
+                    <ul className="space-y-2 border-l border-border pl-3 [overflow-wrap:anywhere]">
+                      {humanReviews.map((review) => (
+                        <li key={review.id}>
+                          {review.status === "seen" ? "Marked as seen" : "Reopened"} by {review.reviewerName} · <time dateTime={review.recordedAt}>{reviewDateDisplay.format(new Date(review.recordedAt))}</time>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </>} />
             ) : (
               <p className="mt-4 text-sm text-muted-foreground">This person could not be found in the current Radar database.</p>
             )}

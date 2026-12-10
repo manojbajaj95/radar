@@ -23,6 +23,7 @@ type PersonListItem = {
 export type PeopleDateRange = { from: string; before: string };
 
 const humanReviewSchemaVersion = 14;
+const pipelineStageSchemaVersion = 15;
 
 type HumanReview = {
   id: number;
@@ -31,28 +32,96 @@ type HumanReview = {
   recordedAt: string;
 };
 
-export function recordHumanReview(path: string, input: {
+type Reviewer = { reviewerId: string; reviewerName: string; feedback: string };
+type StageActor =
+  | { kind: "human"; id: string; name: string }
+  | { kind: "radar"; id: string; name: string; reviewId: string };
+
+function latestHumanReview(db: DatabaseSync, personId: string) {
+  return db.prepare("SELECT id, status FROM human_reviews WHERE person_id = ? ORDER BY id DESC LIMIT 1").get(personId);
+}
+
+function appendHumanReview(db: DatabaseSync, personId: string, status: HumanReviewStatus, reviewer: Reviewer, recordedAt: string) {
+  const { lastInsertRowid } = db.prepare(`
+    INSERT INTO human_reviews (person_id, status, reviewer_id, reviewer_name, recorded_at)
+    VALUES (?, ?, ?, ?, ?)
+  `).run(personId, status, reviewer.reviewerId, reviewer.reviewerName, recordedAt);
+  db.prepare("INSERT INTO human_review_feedback (review_id, feedback) VALUES (?, ?)").run(lastInsertRowid, reviewer.feedback);
+}
+
+export function appendPipelineStageChange(db: DatabaseSync, change: {
+  personId: string;
+  previousStage: PersonStatus;
+  stage: PersonStatus;
+  actor: StageActor;
+  feedback: string;
+  recordedAt: string;
+}) {
+  const { personId, previousStage, stage, actor, feedback, recordedAt } = change;
+  if (previousStage === stage) return;
+  db.prepare(`
+    INSERT INTO pipeline_stage_changes
+      (person_id, previous_stage, stage, actor_kind, actor_id, actor_name, feedback, recorded_at, founder_review_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(personId, previousStage, stage, actor.kind, actor.id, actor.name, feedback, recordedAt,
+    actor.kind === "radar" ? actor.reviewId : null);
+  db.prepare("UPDATE people SET status = ?, updated_at = MAX(updated_at, ?) WHERE id = ?").run(stage, recordedAt, personId);
+}
+
+export function recordHumanPipelineStage(path: string, input: Reviewer & {
+  personId: string;
+  expectedChangeId: number | null;
+  expectedStage: PersonStatus;
+  stage: PersonStatus;
+}) {
+  return writeRadarDatabase(path, (db) => {
+    const personId = canonicalPersonId(db, assertRadarSchema(db), input.personId);
+    const person = db.prepare("SELECT status FROM people WHERE id = ?").get(personId);
+    if (!person) return "missing";
+    const latest = db.prepare("SELECT id FROM pipeline_stage_changes WHERE person_id = ? ORDER BY id DESC LIMIT 1").get(personId);
+    if ((latest?.id ?? null) !== input.expectedChangeId || person.status !== input.expectedStage || person.status === input.stage) {
+      return "conflict";
+    }
+    const recordedAt = new Date().toISOString();
+    appendPipelineStageChange(db, {
+      personId, previousStage: input.expectedStage, stage: input.stage, feedback: input.feedback, recordedAt,
+      actor: { kind: "human", id: input.reviewerId, name: input.reviewerName },
+    });
+    if (latestHumanReview(db, personId)?.status !== "seen") appendHumanReview(db, personId, "seen", input, recordedAt);
+    return "saved";
+  });
+}
+
+function readPipelineStageChanges(db: DatabaseSync, personId: string) {
+  return db.prepare(`
+    SELECT id, previous_stage, stage, actor_name, feedback, recorded_at, founder_review_id
+    FROM pipeline_stage_changes WHERE person_id = ? ORDER BY id DESC
+  `).all(personId).map((row) => ({
+    id: Number(row.id),
+    previousStage: personStatusSchema.parse(row.previous_stage),
+    stage: personStatusSchema.parse(row.stage),
+    actorName: String(row.actor_name),
+    feedback: String(row.feedback),
+    recordedAt: String(row.recorded_at),
+    reviewId: typeof row.founder_review_id === "string" ? row.founder_review_id : null,
+  }));
+}
+
+export function recordHumanReview(path: string, input: Reviewer & {
   personId: string;
   status: HumanReviewStatus;
   expectedReviewId: number | null;
-  reviewerId: string;
-  reviewerName: string;
-  feedback: string;
 }) {
   return writeRadarDatabase(path, (db) => {
     const personId = canonicalPersonId(db, assertRadarSchema(db), input.personId);
     if (!db.prepare("SELECT 1 FROM people WHERE id = ?").get(personId)) return "missing";
 
-    const latest = db.prepare("SELECT id, status FROM human_reviews WHERE person_id = ? ORDER BY id DESC LIMIT 1").get(personId);
+    const latest = latestHumanReview(db, personId);
     if ((latest?.id ?? null) !== input.expectedReviewId || (latest?.status ?? "needs_review") === input.status) {
       return "conflict";
     }
 
-    const { lastInsertRowid } = db.prepare(`
-      INSERT INTO human_reviews (person_id, status, reviewer_id, reviewer_name, recorded_at)
-      VALUES (?, ?, ?, ?, ?)
-    `).run(personId, input.status, input.reviewerId, input.reviewerName, new Date().toISOString());
-    db.prepare("INSERT INTO human_review_feedback (review_id, feedback) VALUES (?, ?)").run(lastInsertRowid, input.feedback);
+    appendHumanReview(db, personId, input.status, input, new Date().toISOString());
     return "saved";
   });
 }
@@ -249,6 +318,7 @@ export function readPeoplePage(
   items: PersonListItem[];
   profile: PersonProfile | null;
   humanReviews: HumanReview[];
+  pipelineStageChanges: ReturnType<typeof readPipelineStageChanges>;
 } {
   if (!Number.isSafeInteger(requestedPage) || requestedPage < 1 || !Number.isSafeInteger(pageSize) || pageSize < 1) {
     throw new RangeError("Page and page size must be positive integers.");
@@ -262,6 +332,7 @@ export function readPeoplePage(
     const items = db.prepare(pageQuery).all(...bindings, pageSize, (page - 1) * pageSize).map(personListItem);
     const profile = personId ? readProfile(db, personId, version) : null;
     const humanReviews = profile && hasHumanReviews ? readHumanReviews(db, profile.id) : [];
-    return { databaseAvailable: true, page, pageCount, total, items, profile, humanReviews };
-  }) ?? { databaseAvailable: false, page: 1, pageCount: 1, total: 0, items: [], profile: null, humanReviews: [] };
+    const pipelineStageChanges = profile && version >= pipelineStageSchemaVersion ? readPipelineStageChanges(db, profile.id) : [];
+    return { databaseAvailable: true, page, pageCount, total, items, profile, humanReviews, pipelineStageChanges };
+  }) ?? { databaseAvailable: false, page: 1, pageCount: 1, total: 0, items: [], profile: null, humanReviews: [], pipelineStageChanges: [] };
 }

@@ -59,7 +59,7 @@ export function saveScoutResults(db: DatabaseSync, results: SignalWithPeople[], 
         } else {
           personId = matches.keys().next().value ?? null;
           if (!personId) {
-            const { id, name, status, summary, notes, ...details } = personRecordSchema.parse({ ...person, id: randomUUID() });
+            const { id, name, status, summary, notes, ...details } = personRecordSchema.parse({ ...person, id: randomUUID(), status: "new" });
             statements.savePerson.run(id, name, status, summary ?? null, notes ?? null, JSON.stringify(details), seenAt, seenAt);
             personId = id;
             report.peopleCreated++;

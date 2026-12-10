@@ -10,6 +10,7 @@ export const peopleDateOptions = [
 export type PeopleDateFilter = typeof peopleDateOptions[number]["value"];
 
 export const humanReviewLabels: Record<HumanReviewStatus, string> = { needs_review: "Needs review", seen: "Seen" };
+export const personStatusLabels: Record<PersonStatus, string> = { new: "New", watch: "Watch", meet: "Meet", pass: "Pass" };
 
 export type PeopleFilterSelection = { status?: PersonStatus; date: PeopleDateFilter; humanReview?: HumanReviewStatus };
 

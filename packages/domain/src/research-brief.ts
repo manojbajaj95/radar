@@ -9,7 +9,7 @@ export const researchBriefSchema = z.object({
   strengths: z.array(finding).max(4),
   nextQuestions: z.array(line).max(2),
   recommendation: z.object({
-    action: z.enum(["MEET", "WATCH", "PASS"]),
+    action: z.enum(["MEET", "WATCH", "PASS", "NEW"]),
     reason: line,
     sourceIds,
     revisitTrigger: line.nullable(),
