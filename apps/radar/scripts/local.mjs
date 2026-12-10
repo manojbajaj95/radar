@@ -13,8 +13,8 @@ for (const url of [new URL("../.env.local", import.meta.url), new URL("../../../
 const mode = process.argv[2];
 const require = createRequire(import.meta.url);
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
-if (mode !== "dev" && mode !== "start" && mode !== "add-user") {
-  throw new Error("Choose dev, start, or add-user.");
+if (mode !== "dev" && mode !== "start" && mode !== "add-user" && mode !== "promote-admin") {
+  throw new Error("Choose dev, start, add-user, or promote-admin.");
 }
 const production = mode !== "dev";
 const hostname = production ? process.env.FOUNDER_REVIEW_HOST || "127.0.0.1" : "127.0.0.1";
@@ -32,13 +32,18 @@ if ((publicUrl.origin !== localOrigin && publicUrl.protocol !== "https:") ||
 process.env.FOUNDER_REVIEW_URL = publicUrl.origin;
 process.env.RADAR_DB_PATH = resolve(repoRoot, process.env.RADAR_DB_PATH || ".local/radar.sqlite");
 const { prepareAccounts } = await import("./accounts.ts");
-if (mode === "add-user") {
+if (mode === "add-user" || mode === "promote-admin") {
   const [, , , email, name] = process.argv;
-  if (!email?.trim() || !name?.trim()) throw new Error('Usage: add-user <email> "<name>"');
+  if (!email?.trim() || (mode === "add-user" && !name?.trim())) {
+    throw new Error(mode === "add-user" ? 'Usage: add-user <email> "<name>"' : "Usage: promote-admin <email>");
+  }
+  const normalizedEmail = email.trim().toLowerCase();
   try {
-    await prepareAccounts({ email: email.trim().toLowerCase(), name: name.trim() });
+    await prepareAccounts(mode === "add-user"
+      ? { mode, email: normalizedEmail, name: name.trim() }
+      : { mode, email: normalizedEmail });
   } catch (error) {
-    console.error(error instanceof Error ? error.message : "Could not create the Radar account.");
+    console.error(error instanceof Error ? error.message : "Could not update the Radar account.");
     process.exitCode = 1;
   }
 } else {

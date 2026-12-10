@@ -8,7 +8,16 @@ import { createResearchMcpServer } from "@/lib/server/research-tools";
 export const runtime = "nodejs";
 export const maxDuration = 90;
 
-async function handleMcp(request: Request) {
+async function handleMcp(request: Request, claims: { sub?: string }) {
+  // A signed token can outlive the Radar account it was issued to.
+  const { internalAdapter } = await getRadarAuth().$context;
+  if (!claims.sub || !await internalAdapter.findUserById(claims.sub)) {
+    const metadata = new URL("/.well-known/oauth-protected-resource/api/mcp", process.env.FOUNDER_REVIEW_URL);
+    return Response.json({ jsonrpc: "2.0", error: { code: -32000, message: "Sign in to Radar." }, id: null }, {
+      status: 401,
+      headers: { "WWW-Authenticate": `Bearer error="invalid_token", resource_metadata="${metadata.href}"` },
+    });
+  }
   const server = createResearchMcpServer(radarDatabasePath());
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   try {

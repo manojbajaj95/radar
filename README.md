@@ -75,13 +75,15 @@ Set `BETTER_AUTH_SECRET` to a stable random value of at least 32 characters in s
 
 Create an account with `yarn workspace radar add-user <email> "<name>"`. In a terminal, the command prompts for the password without echoing it. Use a password of at least 12 characters and share it through a secure channel. Each person can sign in to the shared Radar workspace with their own account. Public registration is closed.
 
+To set up the first Admin, run `yarn workspace radar promote-admin <email>` for an existing account. Admins can view accounts, add Users or Admins, set passwords, and delete accounts under **Settings → Accounts**. Existing accounts start as Users. Radar protects the last Admin from deletion and signs an account out of all browsers when its password changes.
+
 The browser and app API require a session. External MCP clients authenticate with OAuth access tokens issued for Radar MCP.
 
 ## Railway deployment
 
 Deploy from the repository root using the [Dockerfile](Dockerfile). Attach a persistent volume at `/data` so the app keeps `/data/radar.sqlite` across deployments. The server listens on Railway's `PORT` and uses its public domain as the app origin. Set `FOUNDER_REVIEW_URL` if the app should use a different HTTPS origin.
 
-Set `BETTER_AUTH_SECRET` on the service before deploying. Run the account command from a shell on the running service so it writes to `/data/radar-auth.sqlite`.
+Set `BETTER_AUTH_SECRET` on the service before deploying. Run account CLI commands from a shell on the running service so they write to `/data/radar-auth.sqlite`.
 
 Production startup runs the worker beside the web app on the same SQLite volume. It queues arXiv, Hacker News, GitHub PRs, and GitHub Trending once per UTC day and checks the last three completed Hugging Face editions. Rolling sources resume from their current publication window after downtime. Conferences and topic-specific runs can be queued on demand. Use `RADAR_SCOUT_SCHEDULE=0` to pause automatic collection or `RADAR_SCOUT_SCHEDULE=1` to enable it in local development.
 

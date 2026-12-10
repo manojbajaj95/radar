@@ -1,16 +1,19 @@
-import { ChevronRight, Download, Radar } from "lucide-react";
+import { ChevronRight, Download, Radar, Users } from "lucide-react";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 
 import { RadarShell } from "@/components/radar-shell";
 import { buttonVariants } from "@/components/ui/button";
 import { assertLocalRadarPage } from "@/lib/server/radar-database";
+import { getRadarAdminSession } from "@/lib/server/radar-accounts";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Settings · Boldcap Radar" };
 
 export default async function Settings() {
   await assertLocalRadarPage();
+  const admin = await getRadarAdminSession(await headers());
   const origin = process.env.FOUNDER_REVIEW_URL;
   const endpoint = origin ? new URL("/api/mcp", origin).href : undefined;
   const claudeConfig = endpoint && JSON.stringify({
@@ -34,6 +37,16 @@ export default async function Settings() {
           </div>
           <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-primary" />
         </Link>
+        {admin && (
+          <Link href="/settings/accounts" className="mt-5 flex items-center gap-4 rounded-xl border border-border bg-card p-4 hover:bg-muted focus-visible:outline-2 sm:px-5">
+            <Users aria-hidden="true" className="size-5 shrink-0 text-primary" />
+            <div className="min-w-0 flex-1">
+              <h2 className="font-heading text-xl">Accounts</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Manage who can sign in to Radar.</p>
+            </div>
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-primary" />
+          </Link>
+        )}
         <section aria-labelledby="mcp-heading" className="mt-5 space-y-5 rounded-xl border border-border bg-card p-4 sm:p-5">
           <div>
             <h2 id="mcp-heading" className="font-heading text-xl">MCP connections</h2>

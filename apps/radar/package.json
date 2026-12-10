@@ -8,7 +8,8 @@
     "build": "next build",
     "typecheck": "next typegen && tsc --noEmit",
     "start": "node scripts/local.mjs start",
-    "add-user": "node scripts/local.mjs add-user"
+    "add-user": "node scripts/local.mjs add-user",
+    "promote-admin": "node scripts/local.mjs promote-admin"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "3.0.100",
