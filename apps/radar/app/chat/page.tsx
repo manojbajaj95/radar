@@ -10,19 +10,21 @@ import { PersonProfileDetails } from "@/components/person-profile-details";
 import { RadarShell } from "@/components/radar-shell";
 import { ReviewChat } from "@/components/review-chat";
 import { chatDataSchemas, type FounderChatMessage } from "@/lib/chat";
+import { publicEvidenceUrl } from "@/lib/server/public-url";
 import { assertLocalRadarPage, radarDatabasePath } from "@/lib/server/radar-database";
 
 export const metadata: Metadata = { title: "Chat · Boldcap Radar" };
 
 export default async function Chat({ searchParams }: PageProps<"/chat">) {
   await assertLocalRadarPage();
-  const { signal, person: requestedPerson, thread: requestedThread } = await searchParams;
+  const { signal, profile: requestedProfile, person: requestedPerson, thread: requestedThread } = await searchParams;
   const threadId = z.uuid().safeParse(requestedThread).data ?? randomUUID();
   const path = radarDatabasePath();
   const { recent, thread } = readChatThreads(path, threadId);
   const url = thread ? undefined : z.httpUrl().max(2000).safeParse(signal).data;
   const personId = thread ? thread.personId : z.string().min(1).max(140).safeParse(requestedPerson).data;
   const person = personId ? readPersonProfile(path, personId) : null;
+  const profileUrl = thread || personId ? null : publicEvidenceUrl(z.httpUrl().max(2000).safeParse(requestedProfile).data);
   const initialMessages = thread ? await validateUIMessages<FounderChatMessage>({
     messages: thread.messages, dataSchemas: chatDataSchemas,
   }) : [];
@@ -33,7 +35,8 @@ export default async function Chat({ searchParams }: PageProps<"/chat">) {
     const profile = readPersonProfileForReview(path, person.id, reviewId);
     reviewProfiles[reviewId] = profile?.researchBrief ? <PersonProfileDetails profile={profile} inChat /> : null;
   }
-  const initialDraft = url ? `Research the founder or builder behind this signal. Verify their identity and role using public sources.\n\n${url}` : "";
+  const initialDraft = profileUrl ? `Research this person using their public profile.\n\n${profileUrl}`
+    : url ? `Research the founder or builder behind this signal. Verify their identity and role using public sources.\n\n${url}` : "";
   return (
     <RadarShell active="/chat" viewport>
       <ReviewChat key={threadId} threadId={threadId} recent={recent} initialMessages={initialMessages}

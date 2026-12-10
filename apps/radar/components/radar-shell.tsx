@@ -15,7 +15,7 @@ const sections = [
 ] as const;
 
 export function RadarShell({ active, children, viewport = false }: {
-  active: typeof sections[number]["href"] | "/settings/scout" | "/feedback";
+  active: typeof sections[number]["href"] | "/settings/scout" | "/feedback" | "/search";
   children: ReactNode;
   viewport?: boolean;
 }) {

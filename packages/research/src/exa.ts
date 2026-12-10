@@ -25,22 +25,33 @@ export const scoutPeopleSearchSchema = z.object({
 export type ScoutPeopleSearch = z.infer<typeof scoutPeopleSearchSchema>;
 
 export async function searchScoutPeople(input: AuthorResearchInput, apiKey: string): Promise<ScoutPeopleSearch> {
+  const query = `Find the public profile of ${input.name}, the person associated with this Scout evidence: ${JSON.stringify(input)}`;
+  const results = await searchExaPeople({ query, limit: 6, highlightCharacters: 2_000 }, apiKey);
+  return { kind: "people-search", results };
+}
+
+export async function searchExaPeople(
+  { query, limit, highlightCharacters }: { query: string; limit: number; highlightCharacters: number },
+  apiKey: string,
+  signal?: AbortSignal,
+) {
+  const timeout = AbortSignal.timeout(15_000);
   const response = await fetch("https://api.exa.ai/search", {
     method: "POST",
     headers: { "x-api-key": apiKey, "content-type": "application/json" },
     redirect: "error",
-    signal: AbortSignal.timeout(15_000),
+    signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
     body: JSON.stringify({
       type: "lite",
       category: "people",
-      query: `Find the public profile of ${input.name}, the person associated with this Scout evidence: ${JSON.stringify(input)}`,
-      numResults: 6,
-      contents: { highlights: { maxCharacters: 2_000 } },
+      query,
+      numResults: limit,
+      contents: { highlights: { maxCharacters: highlightCharacters } },
     }),
   });
   if (!response.ok) throw new Error(`Exa People Search returned HTTP ${response.status}.`);
   const { results } = scoutPeopleSearchSchema.omit({ kind: true }).parse(await response.json());
-  return { kind: "people-search", results };
+  return results;
 }
 
 const fields = {
