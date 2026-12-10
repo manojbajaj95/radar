@@ -81,7 +81,13 @@ The browser and app API require a session. External MCP clients authenticate wit
 
 ## Railway deployment
 
-Deploy from the repository root using the [Dockerfile](Dockerfile). Attach a persistent volume at `/data` so the app keeps `/data/radar.sqlite` across deployments. The server listens on Railway's `PORT` and uses its public domain as the app origin. Set `FOUNDER_REVIEW_URL` if the app should use a different HTTPS origin.
+Production runs on Railway in the `radar` project, on the `radar-web` service in the `production` environment. Open [Radar](https://radar.mbajaj.me) to sign in.
+
+Deploy from the repository root using the [Dockerfile](Dockerfile). Attach a persistent volume at `/data` to keep `/data/radar.sqlite` and `/data/radar-auth.sqlite` across deployments. The server listens on Railway's `PORT`.
+
+Attach `radar.mbajaj.me` to the Railway service. In the Cloudflare DNS zone for `mbajaj.me`, use the CNAME target Railway provides for `radar` with proxying disabled. Add the TXT ownership record Railway provides at `_railway-verify.radar`. Once Railway reports verified ownership and a valid certificate, confirm that the hostname serves the sign-in page over HTTPS.
+
+Set `FOUNDER_REVIEW_URL=https://radar.mbajaj.me` on the production service. Radar uses this origin for sign-in redirects and MCP OAuth metadata.
 
 Set `BETTER_AUTH_SECRET` on the service before deploying. Run account CLI commands from a shell on the running service so they write to `/data/radar-auth.sqlite`.
 
