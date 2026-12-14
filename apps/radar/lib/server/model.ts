@@ -9,7 +9,7 @@ export function reviewModel() {
   const openrouter = createOpenRouter({ apiKey });
 
   return {
-    model: openrouter.chat(modelId, { parallelToolCalls: false }),
+    model: openrouter.chat(modelId, { parallelToolCalls: true }),
     providerOptions: { openrouter: { reasoning: { effort: "high" } } },
   };
 }

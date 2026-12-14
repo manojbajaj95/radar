@@ -1,4 +1,4 @@
-import { personIdentifierUrl, publicPersonIdentifier, readPersonResearchContext } from "@boldcap/ingestion/person-research";
+import { publicPersonIdentifier, readPersonResearchContext } from "@boldcap/ingestion/person-research";
 import { searchRadarPeople } from "@boldcap/ingestion/people";
 import { exaPersonResearchSchema } from "@boldcap/research/exa";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -55,14 +55,6 @@ const toolErrors = {
   crm_save_founder_review: "Radar could not save the brief. Retry the research.",
 };
 type ResearchTool = keyof typeof toolErrors;
-type Person = z.infer<typeof personSchema>;
-
-function supportedProfiles(text: string) {
-  return [...new Set((text.match(/https?:\/\/[^\s<>"']+/g) ?? []).flatMap((url) => {
-    const id = publicPersonIdentifier(url.replace(/[)\],.;]+$/, ""));
-    return (id && personIdentifierUrl(id.kind, id.value)) ?? [];
-  }))];
-}
 
 export async function runProfileResearch(
   database: string,
@@ -75,20 +67,8 @@ export async function runProfileResearch(
 ) {
   const { chat } = input;
   const text = input.text.trim();
-  // Only a direct request in this turn can expose write tools. Never inspect model output or attachments for permission.
-  const command = text.replace(/^(?:please\s+)?(?:(?:can|could|would) you\s+)?(?:please\s+)?/i, "");
-  const canWrite = !chat || (
-    (/^save\s+\S/i.test(command) || /^add\s+.+\bto (?:the )?(?:radar|crm)\b/i.test(command)) &&
-    !/\b(?:don['’]t|not|never|if|unless|without|how to|example)\b/i.test(command)
-  );
-  const saveReview = !chat || (canWrite && /\b(review|assessment|brief)\b/i.test(text));
-  const founderReview = saveReview || /\b(founder (review|assessment)|as a founder|(?:evaluate|review|assess) (?:this |the )?founder)\b/i.test(text);
-  const publicRequest = canWrite || founderReview || /\b(online|public|web|research|verify|discover)\b/i.test(text);
-  let localLookup = !publicRequest && /\b(?:in|from|check|search) (?:the )?(?:radar|crm)\b/i.test(text);
-  if (saveReview) {
-    const previous = await readSavedResearchReview(database, input.reviewId);
-    if (previous) return { kind: "brief" as const, ...previous };
-  }
+  const previous = await readSavedResearchReview(database, input.reviewId);
+  if (previous) return { kind: "brief" as const, ...previous };
   const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(160_000)]);
   const personContext = (id: string) => readPersonResearchContext(database, id);
   const client = new Client({ name: "radar-profile-research", version: "1.0.0" });
@@ -102,19 +82,11 @@ export async function runProfileResearch(
   }
   const sources = new Map<string, Source>();
   const completedQueries = new Set<string>();
-  let peopleSearchStarted = false;
-  const clarifiedProfiles = supportedProfiles(input.clarification ?? "");
-  const requiredProfiles = clarifiedProfiles.length ? clarifiedProfiles : supportedProfiles(text);
-  let selected: Person | undefined;
-  let selectedProfiles: string[] = [];
-  let profileEnrichmentCurrent = false;
-  let exaFinished = false;
-  let blockedIdentity = false;
-  let pending: z.infer<typeof enrichmentSchema> | undefined;
-  let foundPublicEvidence = false;
+  const enrichments = new Map<string, z.infer<typeof enrichmentSchema>>();
+  let enrichmentSeq = 0;
+  let lastEnrichmentId: string | undefined;
   const failedTools = new Set<ResearchTool>();
   let savedReview: z.infer<typeof savedResearchReviewSchema> | undefined;
-  let savedPerson: Person | undefined;
   let activityId = 0;
 
   async function track<T>(
@@ -179,7 +151,6 @@ export async function runProfileResearch(
   }
 
   async function lookup(name: string | null, profiles: string[]) {
-    if (!publicRequest && !/\bfind people\b/i.test(text)) localLookup = true;
     if (profiles.some((url) => !publicPersonIdentifier(url))) {
       return { message: "Use only supported person profile URLs in profiles. Search by name with an empty profile list if you have none." };
     }
@@ -192,23 +163,13 @@ export async function runProfileResearch(
       }
     });
     if (!result) return { kind: "error", message: "Radar lookup did not finish." };
-    if (result.kind === "new" && !canWrite && name && !profiles.length) {
+    if (result.kind === "new" && name && !profiles.length) {
       const people = searchRadarPeople(database, name, 20);
       if (people.length) return { kind: "name-only", people };
     }
-    if (result.kind === "conflict" && canWrite) blockedIdentity = true;
     if (result.kind !== "matched") return result;
-    if (canWrite && selected && selected.id !== result.person.id) {
-      blockedIdentity = true;
-      return { kind: "conflict", people: [selected, result.person] };
-    }
     const hasCurrentEnrichment = !!result.enrichment?.profileFieldsVersion;
-    if (canWrite) {
-      selected = result.person;
-      selectedProfiles = result.profiles;
-      profileEnrichmentCurrent = hasCurrentEnrichment;
-    }
-    const context = await personContext(result.person.id);
+    const context = personContext(result.person.id);
     for (const profile of context.profiles.slice(0, 8)) addSource("crm", profile, "Confirmed public profile", "");
     const scoutSignals = context.signals.map(({ url, title, occurredAt }) => ({
       title, occurredAt, sourceId: addSource("scout", url, title, occurredAt ?? ""),
@@ -221,51 +182,41 @@ export async function runProfileResearch(
   }
 
   async function enrichPerson({ publicClues, ...subject }: { publicClues: string | null; name: string; profiles: string[] }) {
-    if (blockedIdentity || profileEnrichmentCurrent) {
-      return { message: "Resolve the identity conflict or reuse the existing enrichment." };
-    }
     if (subject.profiles.some((url) => !publicPersonIdentifier(url))) {
       return { message: "Use only supported person profile URLs in profiles. Put other public evidence in publicClues." };
     }
     const result = await call("exa_enrich_person", { ...subject, publicClues: publicClues ?? undefined }, enrichmentSchema,
       ({ enrichment }) => enrichment.exaIdentityStatus === "matched" ? "Corroborated a public profile" : "Couldn’t confirm a public profile");
     if (!result) return { message: "Exa did not finish." };
-    pending = result;
-    exaFinished = true;
+    const enrichmentId = `e${++enrichmentSeq}`;
+    enrichments.set(enrichmentId, result);
+    lastEnrichmentId = enrichmentId;
     return {
-      status: pending.enrichment.exaIdentityStatus,
-      profiles: pending.profiles,
-      findings: pending.enrichment.exaIdentityStatus === "matched" ? addEnrichment(pending.enrichment) : [],
+      enrichmentId,
+      status: result.enrichment.exaIdentityStatus,
+      profiles: result.profiles,
+      findings: result.enrichment.exaIdentityStatus === "matched" ? addEnrichment(result.enrichment) : [],
     };
   }
 
-  async function savePerson() {
-    const candidate = pending;
-    if (!candidate || blockedIdentity || candidate.enrichment.exaIdentityStatus !== "matched" || !candidate.profiles.length) {
-      return { message: "There is no unambiguous Exa result to save." };
-    }
-    if (!requiredProfiles.every((profile) => candidate.profiles.includes(profile)) ||
-      (selected && !selectedProfiles.some((profile) => candidate.profiles.includes(profile)))) {
-      return { message: "Exa did not corroborate the supplied or selected profile. Use that profile and any relevant public clues to verify the same person." };
+  async function savePerson({ enrichmentId }: { enrichmentId: string | null }) {
+    const id = enrichmentId?.trim() || lastEnrichmentId;
+    const candidate = id ? enrichments.get(id) : undefined;
+    if (!candidate || candidate.enrichment.exaIdentityStatus !== "matched" || !candidate.profiles.length) {
+      return { message: "There is no corroborated Exa enrichment to save. Call exa_enrich_person first." };
     }
     const saved = await call("crm_save_person", { receipt: candidate.receipt }, saveSchema, (result) =>
       result.kind === "created" || result.kind === "matched" ? "Saved verified profile findings" : "Identity needs verification before saving");
     if (!saved) return { message: "Radar could not save the Person." };
     if (saved.kind === "matched" || saved.kind === "created") {
-      selected = saved.person;
-      savedPerson = saved.person;
-      selectedProfiles = candidate.profiles;
-      if (pending === candidate) pending = undefined;
-    } else if (saved.kind === "conflict") {
-      blockedIdentity = true;
+      if (id) enrichments.delete(id);
+      if (lastEnrichmentId === id) lastEnrichmentId = undefined;
+      return { ...saved, personUrl: `/people?person=${encodeURIComponent(saved.person.id)}` };
     }
     return saved;
   }
 
   async function searchPeople(query: string) {
-    if (localLookup) return { message: "Ask for permission to search online first." };
-    if (peopleSearchStarted) return { message: "Use the People Search results already returned this turn." };
-    peopleSearchStarted = true;
     const candidates = await track("public_people_search", async () => {
       const results = await searchPublicPeople(query, signal);
       signal.throwIfAborted();
@@ -278,7 +229,6 @@ export async function runProfileResearch(
   }
 
   async function searchWeb(args: { query: string; objective: string }) {
-    if (localLookup) return { message: "Ask for permission to search online first." };
     const query = args.query.trim().replace(/\s+/g, " ").toLowerCase();
     if (completedQueries.has(query)) return { message: "Reuse the earlier results or try a different public clue." };
     const response = await call("web_search", args, z.object({ results: z.array(sourceSchema) }), ({ results }) => ({
@@ -290,21 +240,11 @@ export async function runProfileResearch(
     }));
     if (!response) return { message: "Public search did not finish." };
     completedQueries.add(query);
-    const results = response.results.slice(0, 8).map(({ url, label, excerpt }) =>
+    return response.results.slice(0, 8).map(({ url, label, excerpt }) =>
       ({ id: addSource("web", url, label, excerpt), url, label, excerpt }));
-    foundPublicEvidence ||= results.some(({ id, excerpt }) => !!id && !!excerpt.trim());
-    return results;
   }
 
   async function saveBrief({ personId, brief }: { personId: string; brief: z.infer<typeof researchBriefSchema> }) {
-    if (!selected || selected.id !== personId || blockedIdentity ||
-      !requiredProfiles.every((profile) => selectedProfiles.includes(profile))) {
-      return { message: "Confirm which Person to research before saving a review." };
-    }
-    if (pending?.enrichment.exaIdentityStatus === "matched" || (!profileEnrichmentCurrent && !exaFinished)) {
-      return { message: "Finish the Person enrichment step before saving." };
-    }
-    if (!foundPublicEvidence) return { message: "Find public evidence with web_search before saving." };
     const cited = new Set([
       ...brief.profileSummary.flatMap(({ sourceIds }) => sourceIds),
       ...brief.strengths.flatMap(({ sourceIds }) => sourceIds),
@@ -324,10 +264,6 @@ export async function runProfileResearch(
 
   try {
     const person = !chat && input.personId ? personContext(input.personId) : undefined;
-    if (person) {
-      selected = { id: person.id, name: person.name };
-      selectedProfiles = person.profiles;
-    }
     const context = {
       attachedPerson: chat?.attachedPerson ?? person,
       savedReview: chat?.savedReview,
@@ -344,10 +280,10 @@ export async function runProfileResearch(
     const result = streamText({
       ...reviewModel(),
       messages,
-      system: await researchInstructions(founderReview),
+      system: await researchInstructions(),
       abortSignal: signal,
       maxRetries: 0,
-      stopWhen: [isStepCount(15), () => !!savedReview || (!saveReview && !!savedPerson)],
+      stopWhen: [isStepCount(50), () => !!savedReview],
       tools: {
         crm_search_person: tool({
           description: "Check Radar by public name and/or exact supported profile links. Exact identifiers return the saved Person, their public profiles, and any cached enrichment. Name-only matches are possible namesakes.",
@@ -364,25 +300,21 @@ export async function runProfileResearch(
           inputSchema: z.object({ query: z.string().min(1).max(280), objective: z.string().min(1).max(280) }),
           execute: searchWeb,
         }),
-        ...canWrite && {
-          exa_enrich_person: tool({
-            description: "Corroborate and enrich a candidate using a name, exact public profile links, and relevant public clues. Returns cited profile fields and corroborated URLs.",
-            inputSchema: z.object({ name: personName, profiles: profileUrls.min(1), publicClues: z.string().trim().max(300).nullable() }),
-            execute: enrichPerson,
-          }),
-          crm_save_person: tool({
-            description: "Save the last corroborated Exa result. Radar checks identifier ownership when saving, including any new identifiers from Exa. Conflicts produce no write.",
-            inputSchema: z.object({}),
-            execute: savePerson,
-          }),
-        },
-        ...saveReview && {
-          crm_save_founder_review: tool({
-            description: "Save the final structured founder brief for the confirmed Person after public research. Cite the source IDs from this run. This completes the review.",
-            inputSchema: z.object({ personId: z.string().min(1).max(140), brief: researchBriefSchema }),
-            execute: saveBrief,
-          }),
-        },
+        exa_enrich_person: tool({
+          description: "Corroborate and enrich a candidate using a name, exact public profile links, and relevant public clues. Returns an enrichmentId, cited profile fields, and corroborated URLs.",
+          inputSchema: z.object({ name: personName, profiles: profileUrls.min(1), publicClues: z.string().trim().max(300).nullable() }),
+          execute: enrichPerson,
+        }),
+        crm_save_person: tool({
+          description: "Save a corroborated Exa enrichment result using its enrichmentId (or null for the latest). Radar checks identifier ownership when saving, including any new identifiers from Exa. Conflicts produce no write.",
+          inputSchema: z.object({ enrichmentId: z.string().trim().min(1).max(32).nullable() }),
+          execute: savePerson,
+        }),
+        crm_save_founder_review: tool({
+          description: "Save the final structured founder brief for a confirmed Radar Person after public research. Cite the source IDs from this run. This completes the review.",
+          inputSchema: z.object({ personId: z.string().min(1).max(140), brief: researchBriefSchema }),
+          execute: saveBrief,
+        }),
       },
       onError: () => {}, // Errors are handled below without logging provider payloads.
     });
@@ -402,14 +334,9 @@ export async function runProfileResearch(
     const failedTool = [...failedTools][0];
     if (!chat) {
       if (failedTool) throw new RequestError(toolErrors[failedTool], 502);
-      if (reply.trim() && (!selected || blockedIdentity)) return { kind: "clarification" as const, question: reply.trim() };
+      if (reply.trim()) return { kind: "clarification" as const, question: reply.trim() };
       throw new RequestError("Radar could not complete the review. Retry the research.", 502);
     }
-    if (savedPerson) {
-      append(`\n\nSaved a verified profile. [View Person in Radar](/people?person=${encodeURIComponent(savedPerson.id)}).`);
-    }
-    if (saveReview) append("\n\nNo founder review was saved.");
-    else if (canWrite && !savedPerson) append("\n\nNo Person changes were saved.");
     if (!reply.trim() && failedTool) append(toolErrors[failedTool]);
     return { kind: "answer" as const, reply };
   } finally {
