@@ -1,4 +1,4 @@
-import { MessageSquare, MessageSquarePlus, Radar, Settings, UsersRound } from "lucide-react";
+import { History, MessageSquare, MessageSquarePlus, Radar, Settings, UsersRound } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -15,7 +15,7 @@ const sections = [
 ] as const;
 
 export function RadarShell({ active, children, viewport = false }: {
-  active: typeof sections[number]["href"] | "/settings/scout" | "/feedback" | "/search";
+  active: typeof sections[number]["href"] | "/settings/scout" | "/feedback" | "/changelog" | "/search";
   children: ReactNode;
   viewport?: boolean;
 }) {
@@ -54,6 +54,15 @@ export function RadarShell({ active, children, viewport = false }: {
             >
               <MessageSquarePlus aria-hidden="true" />
               <span className="sr-only md:not-sr-only">Feedback</span>
+            </Link>
+            <Link
+              href="/changelog"
+              aria-current={active === "/changelog" ? "page" : undefined}
+              title="Changelog"
+              className={cn(buttonVariants({ variant: "ghost" }), "size-11 px-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground aria-[current]:border-sidebar-border aria-[current]:bg-sidebar-accent aria-[current]:text-sidebar-primary md:w-full md:justify-start md:gap-2.5 md:px-2.5")}
+            >
+              <History aria-hidden="true" />
+              <span className="sr-only md:not-sr-only">Changelog</span>
             </Link>
             <SignOutButton />
           </div>

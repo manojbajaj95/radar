@@ -336,6 +336,8 @@ export const MessageResponse = memo(
   ),
   (prevProps, nextProps) =>
     prevProps.children === nextProps.children &&
+    prevProps.components === nextProps.components &&
+    prevProps.linkSafety === nextProps.linkSafety &&
     nextProps.isAnimating === prevProps.isAnimating
 );
 

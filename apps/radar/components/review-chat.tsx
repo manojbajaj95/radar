@@ -1,19 +1,23 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
+import type { PersonProfile } from "@boldcap/ingestion/people";
 import { DefaultChatTransport } from "ai";
 import { ArrowUp, ChevronRight, History, LoaderCircle, PanelRight, PanelRightClose, Paperclip, Plus, Square, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
+import { defaultComponents } from "streamdown";
 
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";
+import { PersonProfileDetails } from "@/components/person-profile-details";
 import { ResearchBrief } from "@/components/research-brief";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { FounderChatMessage, ResearchActivity } from "@/lib/chat";
 import { MAX_INTRO_LENGTH, MAX_PDF_BYTES } from "@/lib/review";
+import { cn } from "@/lib/utils";
 
 function readAttachment(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -22,6 +26,52 @@ function readAttachment(file: File): Promise<string> {
     reader.onerror = () => reject(new Error("Could not read the PDF."));
     reader.readAsDataURL(file);
   });
+}
+
+type LinkedPersonTarget = {
+  personId: string;
+  reviewId?: string;
+  href: string;
+  label?: string;
+};
+
+type LinkedProfileState =
+  | { status: "loading"; key: string }
+  | { status: "ready"; key: string; profile: PersonProfile }
+  | { status: "error"; key: string; message: string };
+
+function linkedPersonKey(target: Pick<LinkedPersonTarget, "personId" | "reviewId">) {
+  return `${target.personId}:${target.reviewId ?? ""}`;
+}
+
+function parseRadarPersonLink(href?: string): Omit<LinkedPersonTarget, "label"> | null {
+  if (!href) return null;
+  const isRelative = href.startsWith("/") && !href.startsWith("//");
+  if (!isRelative && typeof window === "undefined") return null;
+  try {
+    const base = typeof window !== "undefined" ? window.location.origin : "http://radar.local";
+    const url = new URL(href, base);
+    if (!isRelative && url.origin !== base) return null;
+    const pathname = url.pathname.replace(/\/+$/, "");
+    if (pathname !== "/people" && pathname !== "/founders") return null;
+    const personId = url.searchParams.get("person")?.trim();
+    if (!personId || personId.length > 140) return null;
+    const reviewId = url.hash.match(/^#review-([0-9a-f-]{36})$/i)?.[1];
+    return {
+      personId,
+      reviewId,
+      href: `${pathname}?person=${encodeURIComponent(personId)}${reviewId ? `#review-${reviewId}` : ""}`,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function linkLabel(children: ReactNode): string {
+  if (typeof children === "string" || typeof children === "number") return String(children);
+  if (Array.isArray(children)) return children.map(linkLabel).join("");
+  if (isValidElement<{ children?: ReactNode }>(children)) return linkLabel(children.props.children);
+  return "";
 }
 
 const activityLabels: Record<ResearchActivity["tool"], string> = {
@@ -95,16 +145,86 @@ export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "
   const [readingFile, setReadingFile] = useState(false);
   const [profileCollapsed, setProfileCollapsed] = useState(false);
   const [selectedReviewId, setSelectedReviewId] = useState<string>();
+  const [linkedPerson, setLinkedPerson] = useState<LinkedPersonTarget | null>(null);
+  const [linkedProfile, setLinkedProfile] = useState<LinkedProfileState | null>(null);
   const profileToggle = useRef<HTMLButtonElement>(null);
+  const personSheet = useRef<HTMLElement>(null);
+  const personFetch = useRef<AbortController | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const busy = status === "submitted" || status === "streaming";
   const briefs = messages.flatMap(({ parts }) => parts.flatMap((part) =>
     part.type === "data-research" && part.data.kind === "brief" ? [part.data] : [],
   ));
-  const selectedBrief = briefs.find(({ reviewId }) => reviewId === selectedReviewId) ?? briefs.at(-1);
-  const selectedPerson = selectedBrief?.person ?? person;
+  const selectedBrief = linkedPerson ? undefined : (briefs.find(({ reviewId }) => reviewId === selectedReviewId) ?? briefs.at(-1));
+  const activeLinkedKey = linkedPerson ? linkedPersonKey(linkedPerson) : null;
+  const activeLinkedProfile = activeLinkedKey && linkedProfile?.key === activeLinkedKey ? linkedProfile : null;
+  const selectedPerson = linkedPerson
+    ? activeLinkedProfile?.status === "ready"
+      ? { id: activeLinkedProfile.profile.id, name: activeLinkedProfile.profile.name }
+      : { id: linkedPerson.personId, name: linkedPerson.label || "Person" }
+    : selectedBrief?.person ?? person;
   const profileOpen = Boolean(selectedPerson) && !profileCollapsed;
   const lastMessage = messages.at(-1);
+
+  useEffect(() => () => personFetch.current?.abort(), []);
+
+  const openLinkedPerson = useCallback((target: LinkedPersonTarget) => {
+    const key = linkedPersonKey(target);
+    setLinkedPerson(target);
+    setProfileCollapsed(false);
+    personSheet.current?.scrollTo({ top: 0 });
+    personFetch.current?.abort();
+    const controller = new AbortController();
+    personFetch.current = controller;
+    setLinkedProfile((current) => current?.status === "ready" && current.key === key ? current : { status: "loading", key });
+    const params = target.reviewId ? `?review=${encodeURIComponent(target.reviewId)}` : "";
+    void fetch(`/api/people/${encodeURIComponent(target.personId)}${params}`, { signal: controller.signal })
+      .then(async (response) => {
+        const result = await response.json().catch(() => null) as { profile?: PersonProfile; error?: string } | null;
+        if (!response.ok || !result?.profile) {
+          throw new Error(result?.error || "Could not load this person profile.");
+        }
+        if (controller.signal.aborted) return;
+        setLinkedProfile({ status: "ready", key, profile: result.profile });
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setLinkedProfile({
+          status: "error",
+          key,
+          message: error instanceof Error ? error.message : "Could not load this person profile.",
+        });
+      });
+  }, []);
+
+  const markdownComponents = useMemo(() => ({
+    a: ({ href, children, className, node, onClick, ...props }: ComponentProps<typeof defaultComponents.a>) => {
+      const target = parseRadarPersonLink(href);
+      if (!target) {
+        return <defaultComponents.a href={href} className={className} node={node} onClick={onClick} {...props}>{children}</defaultComponents.a>;
+      }
+      return (
+        <a
+          {...props}
+          href={target.href}
+          aria-controls="chat-person-sheet"
+          className={cn(
+            "wrap-anywhere font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring",
+            className,
+          )}
+          onClick={(event) => {
+            onClick?.(event);
+            if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            const label = linkLabel(children).trim() || undefined;
+            openLinkedPerson({ ...target, label });
+          }}
+        >
+          {children}
+        </a>
+      );
+    },
+  }), [openLinkedPerson]);
 
   function clearAttachment() {
     setFile(null);
@@ -188,7 +308,9 @@ export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "
                       <span className="sr-only">{message.role === "user" ? "You" : "Radar"}</span>
                       {message.parts.map((part, index) => {
                         const key = `${message.id}-${index}`;
-                        if (part.type === "text" && message.role === "assistant") return <MessageResponse key={key}>{part.text}</MessageResponse>;
+                        if (part.type === "text" && message.role === "assistant") {
+                          return <MessageResponse key={key} components={markdownComponents}>{part.text}</MessageResponse>;
+                        }
                         if (part.type === "text") return <p key={key} className="whitespace-pre-wrap break-words">{part.text}</p>;
                         if (part.type === "file") return (
                           <p key={key} className="flex min-w-0 items-center gap-2 text-sm">
@@ -199,12 +321,16 @@ export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "
                         if (part.type !== "data-research") return null;
                         const result = part.data;
                         if (result.kind === "clarification") return <p key={key}>{result.question}</p>;
-                        if (result.kind === "answer") return <MessageResponse key={key}>{result.reply}</MessageResponse>;
+                        if (result.kind === "answer") {
+                          return <MessageResponse key={key} components={markdownComponents}>{result.reply}</MessageResponse>;
+                        }
                         return (
                           <Button key={key} type="button" variant="outline" aria-controls="chat-person-sheet"
                             className="h-auto min-h-11 max-w-full whitespace-normal py-2 text-left"
                             aria-expanded={profileOpen && selectedBrief?.reviewId === result.reviewId}
                             onClick={() => {
+                              personFetch.current?.abort();
+                              setLinkedPerson(null);
                               setSelectedReviewId(result.reviewId);
                               setProfileCollapsed(false);
                             }}>
@@ -277,7 +403,7 @@ export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "
         </form>
       </div>
       {selectedPerson && (
-        <aside id="chat-person-sheet" aria-labelledby="chat-person-name" hidden={!profileOpen}
+        <aside ref={personSheet} id="chat-person-sheet" aria-labelledby="chat-person-name" hidden={!profileOpen}
           className="max-h-[32%] shrink-0 overflow-y-auto overscroll-contain border-b border-border bg-popover lg:h-full lg:max-h-none lg:w-[clamp(19rem,39%,32rem)] lg:border-b-0 lg:border-l">
           <div className="sticky top-0 z-10 flex items-start justify-between gap-2 border-b border-border bg-popover px-4 py-3 sm:px-5">
             <h2 id="chat-person-name" className="min-w-0 self-center break-words font-heading text-2xl">{selectedPerson.name}</h2>
@@ -289,11 +415,28 @@ export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "
             </Button>
           </div>
           <div className="px-4 py-4 sm:px-5">
-            <Link href={selectedBrief?.personUrl ?? `/people?person=${encodeURIComponent(selectedPerson.id)}`}
+            <Link href={linkedPerson
+              ? `/people?person=${encodeURIComponent(selectedPerson.id)}${linkedPerson.reviewId ? `#review-${linkedPerson.reviewId}` : ""}`
+              : selectedBrief?.personUrl ?? `/people?person=${encodeURIComponent(selectedPerson.id)}`}
               className="text-sm text-primary underline underline-offset-4">
               Open in People
             </Link>
-            {selectedBrief ? reviewProfiles[selectedBrief.reviewId] ?? (
+            {linkedPerson ? (
+              activeLinkedProfile?.status === "ready" ? (
+                <PersonProfileDetails profile={activeLinkedProfile.profile} inChat />
+              ) : activeLinkedProfile?.status === "error" ? (
+                <div className="mt-4 space-y-3">
+                  <p role="alert" className="text-sm text-muted-foreground">{activeLinkedProfile.message}</p>
+                  <Button type="button" variant="outline" className="min-h-11" onClick={() => openLinkedPerson(linkedPerson)}>
+                    Try again
+                  </Button>
+                </div>
+              ) : (
+                <p role="status" className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
+                  <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" /> Loading profile…
+                </p>
+              )
+            ) : selectedBrief ? reviewProfiles[selectedBrief.reviewId] ?? (
               selectedBrief.profile.researchBrief && (
                 <div className="mt-3">
                   <ResearchBrief brief={selectedBrief.profile.researchBrief} sources={selectedBrief.profile.sources} />

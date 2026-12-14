@@ -1,6 +1,6 @@
 import type { PersonLink, PersonStatus } from "@boldcap/domain/person";
 import type { PersonProfile } from "@boldcap/ingestion/people";
-import { personIdentifierUrl, publicPersonIdentifier } from "@boldcap/ingestion/person-research";
+import { personIdentifierUrl, publicPersonIdentifier } from "@boldcap/ingestion/person-identifiers";
 import { scoutSourceName } from "@boldcap/scout/source-catalog";
 import { ArrowUpRight, Globe } from "lucide-react";
 import type { ReactNode } from "react";
