@@ -270,17 +270,14 @@ export async function runProfileResearch(
   try {
     await server.connect(serverTransport);
     await client.connect(clientTransport);
-    const { model, providerOptions, separateStructuredOutput } = reviewModel();
+    const { model, providerOptions } = reviewModel();
     const person = !input.discussion && input.personId ? personContext(input.personId) : undefined;
     if (person) {
       selected = { id: person.id, name: person.name };
       selectedProfiles = person.profiles;
     }
     const instructions = await researchInstructions(input.discussion ? "discussion" : "founder-review");
-    const responseInstructions = separateStructuredOutput
-      ? input.discussion ? "Give a direct answer." : "If identity remains ambiguous, start your final text with QUESTION: followed by one question."
-      : "Use question for an identity clarification or reply for an answer. Set the unused field to null.";
-    const output = Output.object({ schema: runOutputSchema });
+    const responseInstructions = "Use question for an identity clarification or reply for an answer. Set the unused field to null.";
     const result = await generateText({
       model,
       providerOptions,
@@ -288,7 +285,7 @@ export async function runProfileResearch(
       maxRetries: 0,
       stopWhen: [isStepCount(15), () => !!savedReview],
       activeTools: input.discussion ? ["web_search"] : undefined,
-      output: separateStructuredOutput ? undefined : output,
+      output: Output.object({ schema: runOutputSchema }),
       tools: {
         crm_search_person: tool({
           description: "Check Radar by public name and/or exact supported profile links. Exact identifiers return the saved Person, their public profiles, and any cached enrichment. Name-only matches are possible namesakes.",
@@ -328,10 +325,7 @@ export async function runProfileResearch(
     const failedTool = [...failedTools][0];
     if (failedTool) throw new RequestError(toolErrors[failedTool], 502);
 
-    const text = result.text.trim();
-    const { question, reply } = separateStructuredOutput
-      ? { question: text.match(/^QUESTION:\s*(.+)/i)?.[1]?.slice(0, 350), reply: text.slice(0, 6000) }
-      : result.output;
+    const { question, reply } = result.output;
     if (input.discussion) {
       if (!reply) throw new RequestError("Radar could not answer. Try again.", 502);
       return { kind: "answer" as const, reply };
