@@ -1,12 +1,12 @@
-import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { personRecordSchema, personSchema } from "@boldcap/domain/person";
+import { scoutPaused } from "@boldcap/scout/source-catalog";
+import { personSchema } from "@boldcap/domain/person";
 import type { SignalWithPeople } from "@boldcap/domain/signal";
 
 import { assertRadarSchema, writeRadarDatabase } from "./database.ts";
-import { conflictingHuggingFaceOwner, identifierOwnerQuery, identifierOwners, profileIdentifiers } from "./person-identifiers.ts";
-
+import { identifierOwnerQuery, identifierOwners, profileIdentifiers } from "./person-identifiers.ts";
+import { enqueueScoutJob } from "./scout-jobs.ts";
 import { observationColumns, observationUpsert, scoutObservations, scoutSignalValues, signalColumns, signalUpsert } from "./scout-records.ts";
 
 function prepareIngestion(db: DatabaseSync) {
@@ -14,20 +14,18 @@ function prepareIngestion(db: DatabaseSync) {
     saveSignal: db.prepare(`
       INSERT INTO signals (${signalColumns}) VALUES (?, ?, ?, ?, ?, ?, ?) ${signalUpsert}
     `),
-    findObservation: db.prepare("SELECT person_id FROM signal_people WHERE signal_url = ? AND observation_key = ?"),
-    findIdentifier: db.prepare(identifierOwnerQuery),
-    savePerson: db.prepare(`
-      INSERT INTO people (id, name, status, summary, notes, profile_json, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `),
-    saveIdentifier: db.prepare(`
-      INSERT INTO person_identifiers (kind, value, person_id, evidence_url) VALUES (?, ?, ?, ?)
-      ON CONFLICT (kind, value) DO NOTHING
-    `),
+    findObservation: db.prepare("SELECT person_id, resolution_status FROM signal_people WHERE signal_url = ? AND observation_key = ?"),
     saveObservation: db.prepare(`
       INSERT INTO signal_people (${observationColumns}) VALUES (?, ?, ?, ?, ?, ?, ?) ${observationUpsert}
     `),
   };
+}
+
+export function queueProfile(db: DatabaseSync, url: string, observationKey: string, personId: string | null, priority: "identified" | "standard" | "backfill" = "standard", source?: string) {
+  const key = personId ? ["enrich", "person", personId] : ["enrich", "observation", url, observationKey];
+  return enqueueScoutJob(db, key, {
+    kind: "enrich_profile", url, observationKey, priority, source,
+  });
 }
 
 export function ingestScoutResults(path: string, results: SignalWithPeople[]) {
@@ -35,42 +33,24 @@ export function ingestScoutResults(path: string, results: SignalWithPeople[]) {
 }
 
 export function saveScoutResults(db: DatabaseSync, results: SignalWithPeople[], options?: {
-  onObservation: (url: string, key: string) => void;
+  onQueued: (childId: string) => void;
 }) {
   const statements = prepareIngestion(db);
-  const report = { signals: results.length, observations: 0, peopleCreated: 0, linked: 0, unresolved: 0, conflicts: 0 };
+  const report = { signals: 0, observations: 0, peopleCreated: 0, linked: 0, unresolved: 0, conflicts: 0 };
   for (const { signal, people } of results) {
+    if (scoutPaused(signal.source) || !people.length) continue;
+    report.signals++;
     const seenAt = new Date(signal.observedAt).toISOString();
     statements.saveSignal.run(...scoutSignalValues(signal));
 
     for (const { person, profileJson, key: observationKey } of scoutObservations(people)) {
-      const existingPersonId = statements.findObservation.get(signal.url, observationKey)?.person_id;
-      let personId = typeof existingPersonId === "string" ? existingPersonId : null;
-      let resolutionStatus = "linked";
-      if (!personId && options) {
-        resolutionStatus = "unresolved";
-      } else if (!personId) {
-        const identifiers = profileIdentifiers(person, signal.url);
-        const matches = identifierOwners(identifiers, statements.findIdentifier);
-        if (!identifiers.length) {
-          resolutionStatus = "unresolved";
-        } else if (matches.size > 1 || conflictingHuggingFaceOwner(db, identifiers)) {
-          resolutionStatus = "conflict";
-        } else {
-          personId = matches.keys().next().value ?? null;
-          if (!personId) {
-            const { id, name, status, summary, notes, ...details } = personRecordSchema.parse({ ...person, id: randomUUID(), status: "new" });
-            statements.savePerson.run(id, name, status, summary ?? null, notes ?? null, JSON.stringify(details), seenAt, seenAt);
-            personId = id;
-            report.peopleCreated++;
-          }
-          for (const { kind, value, evidenceUrl } of identifiers) {
-            statements.saveIdentifier.run(kind, value, personId, evidenceUrl);
-          }
-        }
-      }
+      const prior = statements.findObservation.get(signal.url, observationKey);
+      const personId = prior?.person_id ?? null;
+      const resolutionStatus = prior?.resolution_status ?? "unresolved";
       statements.saveObservation.run(signal.url, observationKey, profileJson, personId, resolutionStatus, seenAt, seenAt);
-      options?.onObservation(signal.url, observationKey);
+      const identified = personId || profileIdentifiers(person, signal.url).length;
+      const child = queueProfile(db, signal.url, observationKey, null, identified ? "identified" : "standard", signal.source);
+      options?.onQueued(child.id);
       report.observations++;
       if (resolutionStatus === "linked") report.linked++;
       else if (resolutionStatus === "unresolved") report.unresolved++;

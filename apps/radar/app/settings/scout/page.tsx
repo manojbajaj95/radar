@@ -71,9 +71,10 @@ export default async function ScoutSettings() {
               </ul>
             </section>
           ))}
-          <section aria-labelledby="cli-preview">
-            <h2 id="cli-preview" className="font-heading text-2xl">CLI-only preview</h2>
-            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Product Hunt has daily launch editions. The Scout CLI previews one edition at a time.</p>
+          <section aria-labelledby="paused-sources">
+            <h2 id="paused-sources" className="font-heading text-2xl">Paused sources</h2>
+            <p className="mt-2 text-sm text-muted-foreground">Hacker News returned handles without names. COLM (3/5) and CVPR (2/5) fell below the four-out-of-five profile threshold in the pilot. Historical signals remain available.</p>
+            <p className="mt-2 text-sm text-muted-foreground">Product Hunt is disabled, including the CLI preview.</p>
           </section>
         </div>
       </div>

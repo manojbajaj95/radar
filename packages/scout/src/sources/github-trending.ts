@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { SignalWithPeople } from '@boldcap/domain/signal';
 import { githubOrigin, githubTrendingCandidateSchema, trendingArchiveUrl, trendingUrl } from '@boldcap/scout/github-trending-candidate';
+import { githubHeaders } from './github-people.ts';
 import { accountPerson } from '@boldcap/scout/result';
 import { addProfile, addPublicProfile } from './public-metadata.ts';
 
@@ -41,13 +42,13 @@ function trendingRepositories(html: string, observedAt: string): TrendingReposit
   return repositories;
 }
 
-async function fetchSource(url: string, signal?: AbortSignal) {
+async function fetchSource(url: string, signal?: AbortSignal, headers?: Headers) {
   const timeout = AbortSignal.timeout(10_000);
-  return fetch(url, { cache: 'no-store', signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+  return fetch(url, { headers, cache: 'no-store', signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
 }
 
-async function getJson<T>(url: string, schema: z.ZodType<T>, signal?: AbortSignal): Promise<T | null> {
-  const response = await fetchSource(url, signal);
+async function getJson<T>(url: string, schema: z.ZodType<T>, signal?: AbortSignal, headers?: Headers): Promise<T | null> {
+  const response = await fetchSource(url, signal, headers);
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`${new URL(url).hostname} returned HTTP ${response.status}.`);
   return schema.parse(await response.json());
@@ -59,7 +60,7 @@ async function dailySnapshot(day: string, signal?: AbortSignal) {
   return new Set(snapshot.items.map(({ owner, repo }) => `${owner}/${repo}`.toLowerCase()));
 }
 
-async function firstRecordedRepositories(repositories: TrendingRepository[], today: string, signal?: AbortSignal) {
+async function firstRecordedRepositories(repositories: TrendingRepository[], today: string, headers: Headers, signal?: AbortSignal) {
   const yesterday = previousDay(today);
   const [coverage, previous] = await Promise.all([
     getJson(`${archiveApi}/coverage`, coverageSchema, signal),
@@ -70,7 +71,7 @@ async function firstRecordedRepositories(repositories: TrendingRepository[], tod
 
   const pending = await Promise.all(repositories.filter(({ repository, developers }) => developers.length &&
     !previous?.has(repository.toLowerCase())).map(async (candidate) => {
-    const details = await getJson(`${githubApi}/repos/${candidate.repository}`, repositorySchema, signal);
+    const details = await getJson(`${githubApi}/repos/${candidate.repository}`, repositorySchema, signal, headers);
     if (details?.full_name.toLowerCase() !== candidate.repository.toLowerCase()) return null;
     const createdOn = details.created_at.slice(0, 10);
     if (createdOn < earliest || createdOn > today || (!previous && createdOn <= yesterday)) return null;
@@ -93,13 +94,14 @@ async function firstRecordedRepositories(repositories: TrendingRepository[], tod
   return eligible;
 }
 
-export async function collectGitHubTrending(signal?: AbortSignal, limit = 5): Promise<SignalWithPeople[]> {
+export async function collectGitHubTrending(signal?: AbortSignal, limit = 5, token?: string): Promise<SignalWithPeople[]> {
   const response = await fetchSource(trendingUrl, signal);
   if (!response.ok) throw new Error('GitHub Trending is temporarily unavailable. Try again.');
 
   const html = await response.text();
   const observedAt = new Date().toISOString();
-  const repositories = await firstRecordedRepositories(trendingRepositories(html, observedAt), observedAt.slice(0, 10), signal);
+  const headers = githubHeaders(token);
+  const repositories = await firstRecordedRepositories(trendingRepositories(html, observedAt), observedAt.slice(0, 10), headers, signal);
   const results = new Map<string, SignalWithPeople>();
   const users = new Map<string, z.infer<typeof userSchema> | null>();
   for (const { repository, developers, starsToday, createdOn } of repositories) {
@@ -107,7 +109,7 @@ export async function collectGitHubTrending(signal?: AbortSignal, limit = 5): Pr
     if (results.has(url)) continue;
     const people: SignalWithPeople['people'] = [];
     for (const login of developers) {
-      if (!users.has(login)) users.set(login, await getJson(`${githubApi}/users/${login}`, userSchema, signal));
+      if (!users.has(login)) users.set(login, await getJson(`${githubApi}/users/${login}`, userSchema, signal, headers));
       const user = users.get(login);
       const name = user?.name?.trim();
       if (user?.type !== 'User' || !name || automationName.test(name) || automationBio.test(user.bio?.trim() ?? '')) continue;

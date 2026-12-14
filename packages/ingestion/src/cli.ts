@@ -4,7 +4,7 @@ import { loadEnvFile } from "node:process";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { signalWithPeopleSchema } from "@boldcap/domain/signal";
-import { researchScoutAuthor, searchScoutPeople } from "@boldcap/research/exa";
+import { researchScoutAuthor } from "@boldcap/research/exa";
 import { z } from "zod";
 import { linkConferenceOrcidAuthors } from "./conference-orcid-links.ts";
 import { linkNeuripsAuthors } from "./neurips-author-links.ts";
@@ -103,6 +103,7 @@ try {
     if (!apiKey) console.error("EXA_API_KEY is unset. Collection can run while new enrichment waits.");
     const scheduled = process.env.RADAR_SCOUT_SCHEDULE === "1";
     let scheduledDay = "";
+    let nextBackfill = 0;
     let stopping = false;
     for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => { stopping = true; });
     while (!stopping) {
@@ -112,9 +113,13 @@ try {
         queueDailyScout(db, now);
         scheduledDay = day;
       }
+      if (scheduled && apiKey && dailyResearchLimit && now.getTime() >= nextBackfill) {
+        queueScoutBackfill(db, dailyResearchLimit, true);
+        nextBackfill = now.getTime() + 15 * 60_000;
+      }
       const result = await processScoutJob(db, {
         collect: (source, option) => collectScoutRun(resolveRun(source, option), root),
-        research: apiKey ? (input) => searchScoutPeople(input, apiKey) : undefined,
+        research: apiKey ? (input) => researchScoutAuthor(input, apiKey) : undefined,
         dailyResearchLimit,
       });
       if (result) console.log(JSON.stringify(result));

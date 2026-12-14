@@ -12,7 +12,7 @@ import { Input, NativeSelect } from "@/components/ui/native-field";
 
 export function ScoutRunForm({ initialSource }: { initialSource?: string }) {
   const router = useRouter();
-  const [sourceId, setSourceId] = useState(initialSource ?? "hacker-news");
+  const [sourceId, setSourceId] = useState(initialSource ?? "github-prs");
   const [running, setRunning] = useState(false);
   const [activeJob, setActiveJob] = useState<{ id: string; source: string }>();
   const [result, setResult] = useState<{ error: boolean; message: string }>();
@@ -41,10 +41,11 @@ export function ScoutRunForm({ initialSource }: { initialSource?: string }) {
           return;
         }
         if (job.status === "completed") {
-          const { queued, running: processing, completed, failed, conflicts } = job.profiles;
+          const { queued, running: processing, completed, failed, conflicts, people } = job.profiles;
           const pending = queued + processing;
           setResult({ error: false, message: [
-            job.alreadyCollected ? `${name} was already collected.` : `${name}: ${job.signals ?? 0} signals saved.`,
+            job.alreadyCollected ? `${name} was already collected.` : `${name}: ${job.signals ?? 0} signals collected.`,
+            `${people} ${people === 1 ? "person" : "people"} linked.`,
             completed ? `${completed} profile jobs processed.` : "",
             pending ? `${pending} profile jobs pending.` : "",
             failed ? `${failed} profile jobs failed.` : "",

@@ -62,13 +62,13 @@ export async function collectScoutRun(run: ReturnType<typeof resolveRun>, cwd: s
         HOME: process.env.HOME,
         COREPACK_HOME: process.env.COREPACK_HOME,
         NODE_EXTRA_CA_CERTS: process.env.NODE_EXTRA_CA_CERTS,
-        GITHUB_TOKEN: source.id === "github-prs" || source.id === "trendshift" ? process.env.GITHUB_TOKEN : undefined,
+        GITHUB_TOKEN: source.id === "github-prs" || source.id === "github-trending" || source.id === "trendshift" ? process.env.GITHUB_TOKEN : undefined,
         YARN_ENABLE_COLORS: "0",
       },
     }));
   } catch (error) {
-    if (error instanceof Error && "stderr" in error && typeof error.stderr === "string" && error.stderr.includes("GitHub API rate limit reached")) {
-      throw new ScoutRunError("GitHub’s API rate limit was reached. Wait for it to reset or configure GITHUB_TOKEN locally.", 429);
+    if (error instanceof Error && "stderr" in error && typeof error.stderr === "string" && (error.stderr.includes("GitHub API rate limit reached") || error.stderr.includes("No GitHub contributors were available"))) {
+      throw new ScoutRunError("GitHub data was unavailable. Check API access, quota and GITHUB_TOKEN.", 429);
     }
     if (error instanceof Error && "killed" in error && error.killed === true) {
       throw new ScoutRunError(`${source.name} did not finish in time. Try again.`, 504);

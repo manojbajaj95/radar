@@ -1,18 +1,18 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { personRecordSchema, personSchema } from "@boldcap/domain/person";
-import type { SignalWithPeople } from "@boldcap/domain/signal";
-import { exaPersonResearchSchema, scoutPeopleSearchSchema, type AuthorResearchInput, type ScoutPeopleSearch } from "@boldcap/research/exa";
+import { exaPersonResearchSchema, scoutPeopleSearchSchema, type AuthorResearchInput } from "@boldcap/research/exa";
 import { z } from "zod";
 import { assertRadarSchema, readRadarDatabase, writeRadarDatabase } from "./database.ts";
 import { conflictingHuggingFaceOwner, identifierOwnerQuery, identifierOwners, personIdentifierUrl, profileIdentifiers, verifiedHuggingFaceIdentifiers } from "./person-identifiers.ts";
+import { pausedScoutSources, scoutPaused } from "@boldcap/scout/source-catalog";
 import { readHuggingFaceEdition } from "@boldcap/scout/hugging-face-papers";
-import { corroboratedProfiles, mergeEnrichedProfile, readPersonEnrichment } from "./person-research.ts";
+import { mergeEnrichedProfile, readPersonEnrichment } from "./person-research.ts";
 import {
   claimScoutJob, completeScoutJob, enqueueScoutJob, reserveScoutResearch, retryScoutJob, withScoutJobClaim, type ClaimedScoutJob,
 } from "./scout-jobs.ts";
-import { saveScoutResults } from "./scout-ingestion.ts";
-import { scoutPeopleLinks } from "./scout-people-matches.ts";
+import { queueProfile, saveScoutResults } from "./scout-ingestion.ts";
+import { confidentScoutIdentity, contributorName, hasScoutName, scoutDisplayName, scoutPeopleLinks, scoutResearchLinks } from "./scout-people-matches.ts";
 import { collectScoutRun, resolveRun, ScoutRunError } from "./scout-run.ts";
 
 const researchCheckpointSchema = z.union([scoutPeopleSearchSchema, exaPersonResearchSchema]);
@@ -21,7 +21,7 @@ type EnrichInput = Extract<ClaimedScoutJob["input"], { kind: "enrich_profile" }>
 const refreshIntervalMs = 30 * 24 * 60 * 60 * 1_000;
 type WorkerOptions = {
   collect: (source: string, option?: string) => ReturnType<typeof collectScoutRun>;
-  research?: (input: AuthorResearchInput) => Promise<ScoutPeopleSearch>;
+  research?: (input: AuthorResearchInput) => Promise<Research>;
   dailyResearchLimit?: number;
 };
 
@@ -45,18 +45,7 @@ export function queueScoutCollection(path: string, source: string, option?: stri
   });
 }
 
-function queueProfile(db: DatabaseSync, url: string, observationKey: string, personId: string | null) {
-  const key = personId ? ["enrich", "person", personId] : ["enrich", "observation", url, observationKey];
-  return enqueueScoutJob(db, key, {
-    kind: "enrich_profile", url, observationKey,
-  });
-}
-
-export function queueScoutObservations(path: string, results: SignalWithPeople[]) {
-  return writeRadarDatabase(path, (db) => saveScoutResults(db, results, {
-    onObservation: (url, key) => { queueProfile(db, url, key, null); },
-  }));
-}
+export { ingestScoutResults as queueScoutObservations } from "./scout-ingestion.ts";
 
 function refreshDue(db: DatabaseSync, personId: string) {
   const now = Date.now();
@@ -72,37 +61,43 @@ function refreshDue(db: DatabaseSync, personId: string) {
   return typeof recent === "number" && now - recent >= refreshIntervalMs;
 }
 
-export function queueScoutBackfill(path: string, limit: number) {
+export function queueScoutBackfill(path: string, limit: number, automatic = false) {
   return writeRadarDatabase(path, (db) => {
     const version = assertRadarSchema(db);
+    if (automatic) {
+      const day = new Date().toISOString().slice(0, 10);
+      const used = Number(db.prepare("SELECT requests FROM scout_exa_daily_usage WHERE day = ?").get(day)?.requests ?? 0);
+      const pending = Number(db.prepare(`
+        SELECT COUNT(*) AS count FROM scout_jobs WHERE status IN ('queued', 'running')
+        AND json_extract(input_json, '$.priority') = 'backfill'
+      `).get()?.count);
+      limit = Math.min(limit - used, 20 - pending);
+      if (limit <= 0) return { queued: 0 };
+    }
     const candidates = db.prepare(`
-      WITH latest AS (
-        SELECT p.*, row_number() OVER (
-          PARTITION BY CASE WHEN p.person_id IS NULL THEN json_array(p.signal_url, p.observation_key) ELSE p.person_id END
-          ORDER BY p.first_seen_at DESC, p.signal_url, p.observation_key
-        ) AS position
-        FROM signal_people p WHERE p.resolution_status <> 'conflict'
+      WITH candidates AS (
+        SELECT p.person_id, p.signal_url, p.observation_key, p.first_seen_at, s.source,
+          row_number() OVER (
+            PARTITION BY coalesce(p.person_id, json_array(p.signal_url, p.observation_key))
+            ORDER BY p.first_seen_at DESC, p.signal_url, p.observation_key
+          ) AS position
+        FROM signal_people p JOIN signals s ON s.url = p.signal_url
+        WHERE p.resolution_status <> 'conflict' AND s.source NOT IN (${pausedScoutSources.map(() => "?").join(",")})
+          AND NOT EXISTS (SELECT 1 FROM scout_jobs WHERE job_key = json_array('enrich', 'observation', p.signal_url, p.observation_key))
+          AND (p.person_id IS NULL OR NOT EXISTS (
+            SELECT 1 FROM scout_jobs WHERE job_key = json_array('enrich', 'person', p.person_id)))
       )
-      SELECT person_id, signal_url, observation_key FROM latest
-      WHERE position = 1 AND NOT EXISTS (
-        SELECT 1 FROM scout_jobs WHERE job_key = CASE
-          WHEN latest.person_id IS NULL THEN json_array('enrich', 'observation', latest.signal_url, latest.observation_key)
-          ELSE json_array('enrich', 'person', latest.person_id) END
-      ) ORDER BY first_seen_at DESC, signal_url, observation_key LIMIT ? OFFSET ?
+      SELECT person_id, signal_url, observation_key FROM candidates WHERE position = 1
+      ORDER BY row_number() OVER (PARTITION BY source ORDER BY first_seen_at DESC, signal_url, observation_key), source
     `);
     const selected: { url: string; key: string; personId: string | null }[] = [];
-    // Finish selecting before inserts change which rows match the query.
-    for (let offset = 0; selected.length < limit; offset += limit) {
-      const rows = candidates.all(limit, offset);
-      for (const row of rows) {
-        const personId = typeof row.person_id === "string" ? row.person_id : null;
-        if (personId && readPersonEnrichment(db, version, personId)) continue;
-        selected.push({ personId, url: String(row.signal_url), key: String(row.observation_key) });
-        if (selected.length === limit) break;
-      }
-      if (rows.length < limit) break;
+    for (const row of candidates.iterate(...pausedScoutSources)) {
+      const personId = typeof row.person_id === "string" ? row.person_id : null;
+      if (personId && readPersonEnrichment(db, version, personId)) continue;
+      selected.push({ personId, url: String(row.signal_url), key: String(row.observation_key) });
+      if (selected.length === limit) break;
     }
-    for (const { url, key, personId } of selected) queueProfile(db, url, key, personId);
+    for (const { url, key, personId } of selected) queueProfile(db, url, key, personId, "backfill");
     return { queued: selected.length };
   });
 }
@@ -181,28 +176,37 @@ function applyProfile(db: DatabaseSync, input: EnrichInput, research: Research) 
   const observation = readObservation(db, input);
   const sourceLinks = (observation.person.links ?? []).filter((link) => verifiedHuggingFaceIdentifiers(link).length);
   const deepResearch = "kind" in research ? undefined : research;
+  const displayName = "kind" in research
+    ? scoutDisplayName(observation.person, research)
+    : contributorName(observation.person, research);
+  const person = displayName && displayName !== observation.person.name
+    ? { ...observation.person, name: displayName, aliases: [...new Set([...(observation.person.aliases ?? []), observation.person.name])] }
+    : observation.person;
   const researchedLinks = "kind" in research
-    ? scoutPeopleLinks(research, observation.person, input.url, observation.duplicateName)
-    : corroboratedProfiles(research);
+    ? scoutPeopleLinks(research, person, input.url, observation.duplicateName)
+    : scoutResearchLinks(research);
   const links = [...researchedLinks.filter(({ kind }) => kind !== "hugging-face"), ...sourceLinks];
-  const identifiers = profileIdentifiers({
-    ...observation.person, links: [...(observation.person.links ?? []), ...links],
-  }, input.url);
+  const enriched = { ...person, links: [...(person.links ?? []), ...links] };
+  const identifiers = profileIdentifiers(enriched, input.url);
   const owners = identifierOwners(identifiers, db.prepare(identifierOwnerQuery));
   const previousAuthor = paperPerson(db, input, observation);
   const matches = [...new Set([observation.personId, ...owners.keys(), previousAuthor].filter(Boolean))];
-  if (matches.length > 1 || conflictingHuggingFaceOwner(db, identifiers)) {
+  const conflictingProfiles = new Set(identifiers.map(({ kind }) => kind)).size !== identifiers.length;
+  if (conflictingProfiles || matches.length > 1 || conflictingHuggingFaceOwner(db, identifiers)) {
     db.prepare(`UPDATE signal_people SET resolution_status = 'conflict'
       WHERE signal_url = ? AND observation_key = ? AND person_id IS NULL`).run(input.url, input.observationKey);
     return { outcome: "identity_conflict", personId: observation.personId, candidatePersonIds: matches };
   }
 
   const existing = matches[0];
-  if (!existing && !identifiers.length) return { outcome: "unresolved", personId: null };
+  const supported = deepResearch && confidentScoutIdentity(deepResearch);
+  if (!existing && (!supported || !hasScoutName(enriched) || !identifiers.length)) {
+    return { outcome: "unresolved", personId: null };
+  }
   const id = existing ?? randomUUID();
   const now = new Date().toISOString();
   if (!existing) {
-    const { name, status, summary, notes, ...details } = personRecordSchema.omit({ id: true }).parse({ ...observation.person, status: "new" });
+    const { name, status, summary, notes, ...details } = personRecordSchema.omit({ id: true }).parse({ ...person, status: "new" });
     db.prepare(`
       INSERT INTO people (id, name, status, summary, notes, profile_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `).run(id, name, status, summary ?? null, notes ?? null, JSON.stringify(details), now, now);
@@ -214,13 +218,9 @@ function applyProfile(db: DatabaseSync, input: EnrichInput, research: Research) 
   `);
   for (const { kind, value, evidenceUrl } of identifiers) saveIdentifier.run(kind, value, id, evidenceUrl);
 
-  if (links.length) {
+  if (supported || links.length) {
     const row = db.prepare("SELECT name, summary, profile_json FROM people WHERE id = ?").get(id)!;
     const { name, summary, profile_json } = row;
-    const supported = deepResearch?.exaIdentityStatus === "matched" && researchedLinks.some(({ url, kind }) =>
-      kind !== "hugging-face" || sourceLinks.some((link) => link.url.toLowerCase() === url.toLowerCase()) ||
-        owners.has(id) && db.prepare("SELECT 1 FROM person_identifiers WHERE person_id = ? AND kind = 'hugging-face' AND value = ?")
-          .get(id, new URL(url).pathname.slice(1).toLowerCase()));
     const findings = supported ? deepResearch : { exaIdentityStatus: "unresolved" as const, findings: [] };
     const updated = mergeEnrichedProfile(id, { name, summary, profile_json }, findings, links, now);
     if (updated) db.prepare("UPDATE people SET summary = ?, profile_json = ?, updated_at = ? WHERE id = ?")
@@ -292,10 +292,18 @@ export async function backfillHuggingFaceClaims(path: string, date: string, limi
 }
 
 export async function processScoutJob(path: string, options: WorkerOptions) {
-  const job = claimScoutJob(path, !!options.research);
+  const job = claimScoutJob(path, !!options.research, options.dailyResearchLimit ?? 100);
   if (!job) return;
   const { input } = job;
   try {
+    // Jobs queued before a source was paused must not collect or spend research credits.
+    if (scoutPaused(job.source)) {
+      const skipped = withScoutJobClaim(path, job, (db) => {
+        completeScoutJob(db, job, { outcome: "source_disabled" });
+        return true;
+      });
+      return { id: job.id, status: skipped ? "completed" : "lease_expired" };
+    }
     if (input.kind === "collect_source") {
       const run = resolveRun(input.source, input.option);
       const results = await options.collect(input.source, input.option);
@@ -305,9 +313,8 @@ export async function processScoutJob(path: string, options: WorkerOptions) {
       const finished = withScoutJobClaim(path, job, (db) => {
         const saveChild = db.prepare('INSERT INTO scout_job_children VALUES (?, ?) ON CONFLICT DO NOTHING');
         const report = saveScoutResults(db, results, {
-          onObservation(url, key) {
-            const child = queueProfile(db, url, key, null);
-            saveChild.run(job.id, child.id);
+          onQueued(childId) {
+            saveChild.run(job.id, childId);
           },
         });
         completeScoutJob(db, job, { ...report, completedAt: new Date().toISOString() });

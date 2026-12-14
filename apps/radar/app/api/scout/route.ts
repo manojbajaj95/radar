@@ -1,8 +1,8 @@
+import { scoutPaused } from "@boldcap/scout/source-catalog";
 import { arxivCategories, arxivCategorySchema, conferenceSourceSchema, conferenceYearSchema, huggingFacePaperDateSchema } from "@boldcap/scout";
 import { collectArxiv } from "@boldcap/scout/arxiv";
 import { collectConferencePapers } from "@boldcap/scout/conference-papers";
 import { collectGitHubTrending } from "@boldcap/scout/github-trending";
-import { collectHackerNews } from "@boldcap/scout/hacker-news";
 import { collectHuggingFacePapers } from "@boldcap/scout/hugging-face-papers";
 import { collectTrendshift } from "@boldcap/scout/trendshift";
 
@@ -28,6 +28,7 @@ export async function GET(request: Request) {
     const jobId = parameters.get("job");
     if (jobId !== null) return Response.json(scoutRunStatus(jobId), { headers: { "Cache-Control": "no-store" } });
     const source = parameters.get("source") ?? "github-trending";
+    if (scoutPaused(source)) throw new RequestError("This Scout source is paused.");
     if (source === "arxiv") {
       const categories = parameters.getAll("category");
       const selected = categories.length ? arxivCategorySchema.array().max(arxivCategories.length).safeParse(categories) : undefined;
@@ -49,9 +50,8 @@ export async function GET(request: Request) {
       }
       return Response.json({ results: await collectConferencePapers(conference.data, year, request.signal) });
     }
-    if (source === "hacker-news") return Response.json({ results: await collectHackerNews(request.signal) });
-    if (source === "trendshift") return Response.json({ results: await collectTrendshift(parameters.get("topic") ?? "", request.signal) });
-    if (source === "github-trending") return Response.json({ results: await collectGitHubTrending(request.signal) });
+    if (source === "trendshift") return Response.json({ results: await collectTrendshift(parameters.get("topic") ?? "", request.signal, 5, process.env.GITHUB_TOKEN) });
+    if (source === "github-trending") return Response.json({ results: await collectGitHubTrending(request.signal, 5, process.env.GITHUB_TOKEN) });
     throw new RequestError("Choose a Scout source.");
   } catch (error) {
     return failure(error, "Could not load this Scout source. Try again.");

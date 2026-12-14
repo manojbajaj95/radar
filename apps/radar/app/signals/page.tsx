@@ -27,6 +27,10 @@ const periodOptions = [
 ] as const;
 type Period = typeof periodOptions[number]["value"];
 
+function peopleCount(value = 0) {
+  return `${count.format(value)} ${value === 1 ? "person" : "people"}`;
+}
+
 function firstSeenRange(period: Period, now = new Date()) {
   if (period === "all") return {};
   const from = new Date(now);
@@ -54,7 +58,7 @@ export default async function Signals({ searchParams }: PageProps<"/signals">) {
   const result = readSignalsPage(radarDatabasePath(), pageNumber, pageSize, { source, ...firstSeenRange(period) });
   const initialSource = scoutSources.find(({ id }) => id === query.run)?.id;
   const sourceOptions = new Set<string>(scoutSources.map(({ id }) => id));
-  for (const storedSource of result?.storedSources ?? []) sourceOptions.add(storedSource);
+  for (const storedSource of result?.sourceCounts.keys() ?? []) sourceOptions.add(storedSource);
   if (source) sourceOptions.add(source);
   const filtered = source || period !== "all";
   const first = result ? (result.page - 1) * pageSize + 1 : 1;
@@ -73,16 +77,16 @@ export default async function Signals({ searchParams }: PageProps<"/signals">) {
           <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
             <h2 id="saved-signals" className="font-heading text-2xl">Saved signals</h2>
             <p className="text-sm text-muted-foreground tabular-nums">
-              {count.format(result?.total ?? 0)} {result?.total === 1 ? "signal" : "signals"}
+              {peopleCount(result?.people)} · {count.format(result?.total ?? 0)} {result?.total === 1 ? "signal" : "signals"}
             </p>
           </div>
 
           <form key={signalsHref(1, filters)} action="/signals" method="get" aria-label="Filter saved signals" className="mb-4 grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
-            <label className="grid w-full min-w-0 gap-1.5 text-sm sm:w-56">
+            <label className="grid w-full min-w-0 gap-1.5 text-sm sm:w-72">
               <span>Source</span>
               <NativeSelect name="source" defaultValue={source ?? ""}>
                 <option value="">All sources</option>
-                {[...sourceOptions].map((id) => <option key={id} value={id}>{scoutSourceName(id)}</option>)}
+                {[...sourceOptions].map((id) => <option key={id} value={id}>{scoutSourceName(id)} ({peopleCount(result?.sourceCounts.get(id))})</option>)}
               </NativeSelect>
             </label>
             <label className="grid w-full min-w-0 gap-1.5 text-sm sm:w-42">
@@ -109,18 +113,13 @@ export default async function Signals({ searchParams }: PageProps<"/signals">) {
                           {signal.title} <ArrowUpRight aria-hidden="true" className="inline size-4 align-text-bottom text-primary" />
                         </a>
                       </h3>
-                      {(signal.people.length > 0 || signal.observedNames.length > 0) && (
-                        <ul aria-label="People associated with this signal" className="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1.5 text-sm">
-                          {signal.people.map(({ id, name }) => (
-                            <li key={id} className="min-w-0 [overflow-wrap:anywhere]">
-                              <Link href={`/people?person=${encodeURIComponent(id)}`} prefetch={false} className="rounded-sm font-medium text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary focus-visible:outline-2">{name}</Link>
-                            </li>
-                          ))}
-                          {signal.observedNames.map((name) => (
-                            <li key={`observed:${name}`} className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{name}</li>
-                          ))}
-                        </ul>
-                      )}
+                      <ul aria-label="People associated with this signal" className="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1.5 text-sm">
+                        {signal.people.map(({ id, name }) => (
+                          <li key={id} className="min-w-0 [overflow-wrap:anywhere]">
+                            <Link href={`/people?person=${encodeURIComponent(id)}`} prefetch={false} className="rounded-sm font-medium text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary focus-visible:outline-2">{name}</Link>
+                          </li>
+                        ))}
+                      </ul>
                     </div>
                     <dl className="flex flex-wrap gap-x-4 gap-y-2 border-t border-border pt-2 text-xs text-muted-foreground tabular-nums sm:block sm:space-y-2 sm:border-0 sm:pt-0">
                       <div>
@@ -150,10 +149,10 @@ export default async function Signals({ searchParams }: PageProps<"/signals">) {
           ) : (
             <div className="rounded-xl border border-border bg-card px-5 py-9">
               <Radar aria-hidden="true" className="mb-3 size-5 text-primary" />
-              <h3 className="font-heading text-xl">{filtered && result ? "No matching signals" : "No signals saved yet"}</h3>
+              <h3 className="font-heading text-xl">{filtered && result ? "No matching signals" : "No linked profiles yet"}</h3>
               <p className="mt-2 text-sm text-muted-foreground">{filtered && result
                 ? "Clear the filters or try a different source or period."
-                : "Run Scout above to collect signals into the local database."}</p>
+                : "Signals appear here once Scout links a person to their work."}</p>
             </div>
           )}
         </section>

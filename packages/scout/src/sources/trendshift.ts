@@ -49,5 +49,8 @@ export async function collectTrendshift(topicInput: string, signal?: AbortSignal
       .filter(({ login, type }) => type === 'User' && !/(?:^|-)bot$/i.test(login))
       .map(({ login }) => profile(login, url)));
   });
-  return results;
+  if (results.length && !results.some(result => result.people.length)) {
+    throw new Error('No GitHub contributors were available for these repositories. Check GitHub API access and quota.');
+  }
+  return results.filter(result => result.people.length);
 }

@@ -1,7 +1,7 @@
 import { readRadarDatabase } from "./database.ts";
 import { queueScoutCollection } from "./scout-worker.ts";
 
-const rollingSources = ["arxiv", "hacker-news", "github-prs", "github-trending"];
+const rollingSources = ["arxiv", "github-prs", "github-trending"];
 const editionSource = "hugging-face-papers";
 const catchUpDays = 3;
 

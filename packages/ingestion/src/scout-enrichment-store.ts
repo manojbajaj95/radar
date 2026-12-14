@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { personRecordSchema, personSchema } from "@boldcap/domain/person";
 import { scoutAuthorFindingSchema, scoutIdentityStatusSchema } from "@boldcap/research/exa";
 import { z } from "zod";
+import { hasScoutName } from "./scout-people-matches.ts";
 import { migrateRadarDatabase } from "./database.ts";
 import { identifierOwnerQuery, identifierOwners, profileIdentifiers } from "./person-identifiers.ts";
 
@@ -135,6 +136,8 @@ export function saveScoutEnrichment(path: string, batches: Batch[], reviewedLink
             throw new Error(`The reviewed profile conflicts with an existing Person for ${name}.`);
           }
           if (!owner) {
+            const observed = personSchema.parse(JSON.parse(String(current.observed_profile_json)));
+            if (!hasScoutName(observed) || !hasScoutName(person)) throw new Error("A reviewed Scout profile requires a name.");
             const { id, name: personName, status, ...details } = person;
             createPerson.run(id, personName, status, exaSummary?.confidence === "high" ? exaSummary.value : sourceSummary.value,
               JSON.stringify(details), savedAt, savedAt);

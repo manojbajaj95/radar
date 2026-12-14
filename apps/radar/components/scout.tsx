@@ -1,5 +1,6 @@
 "use client";
 
+import { scoutPaused } from "@boldcap/scout/source-catalog";
 import { useState, type FormEvent } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -7,18 +8,17 @@ import {
   arxivCategories, arxivCategoryLabels, arxivNewListingsUrl, arxivResultLimit,
   conferenceCatalogUrl, conferenceDefaultYear, conferenceLabel, conferenceLabels, conferenceSourceSchema,
   conferenceYearSchema, defaultConferenceYear,
-  githubOrigin, hackerNewsUrl, huggingFacePapersUrl, huggingFaceToday, isArxiv, isConferencePaper, isHackerNews,
+  githubOrigin, huggingFacePapersUrl, huggingFaceToday, isArxiv, isConferencePaper, isHackerNews,
   isHuggingFacePaper, isTrendshift, reviewCandidate, signalWithPeopleSchema, trendingUrl, trendshiftTopicsUrl,
   type ArxivCandidate, type ArxivCategory, type ConferencePaperCandidate, type HuggingFacePaperCandidate, type ScoutCandidate, type SignalWithPeople,
 } from "@boldcap/scout";
 
-const conferenceSources = Object.fromEntries(conferenceSourceSchema.options.map((source) => [
+const conferenceSources = Object.fromEntries(conferenceSourceSchema.options.filter(source => !scoutPaused(source)).map((source) => [
   source,
   { label: conferenceLabels[source], url: conferenceCatalogUrl(source, conferenceDefaultYear(source)), empty: "No public main-track papers were found for this edition." },
 ]));
 
 const sources = {
-  "hacker-news": { label: "Hacker News", url: hackerNewsUrl, empty: "No recent Launch HN or Show HN projects with a link were found." },
   trendshift: { label: "Trendshift", url: trendshiftTopicsUrl, empty: "No repositories were found for this Trendshift topic." },
   "github-trending": { label: "GitHub Trending", url: trendingUrl, empty: "No first-time Trending profiles met the contributor and history checks today." },
   arxiv: { label: "arXiv", url: arxivNewListingsUrl, empty: "No new papers in the selected areas for this edition." },
@@ -81,7 +81,7 @@ function PaperResult({ paper, result, disabled, onReview }: { paper: PaperCandid
 }
 
 export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (candidate: ScoutCandidate) => void }) {
-  const [source, setSource] = useState<keyof typeof sources>("hacker-news");
+  const [source, setSource] = useState<keyof typeof sources>("github-trending");
   const [topic, setTopic] = useState(trendshiftTopics[0]);
   const [categories, setCategories] = useState<readonly ArxivCategory[]>(arxivCategories);
   const [editionDate, setEditionDate] = useState<string>();
@@ -203,7 +203,6 @@ export function Scout({ disabled, onReview }: { disabled: boolean; onReview: (ca
       </div>}
       <p className="text-xs text-muted-foreground">
         <a className={link} href={conference.success && conferenceYearSchema.safeParse(conferenceYear).success ? conferenceCatalogUrl(conference.data, conferenceYear) : current.url} target="_blank" rel="noreferrer">{current.label}</a>
-        {source === "hacker-news" && " · Launch HN this week and Show HN in the past 24 hours"}
         {isArxivSource && (results?.editionDate
           ? ` · Edition ${results.editionDate}`
           : ` · Up to ${arxivResultLimit} new papers from the latest edition`)}

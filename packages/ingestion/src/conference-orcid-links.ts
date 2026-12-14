@@ -6,6 +6,7 @@ import {
 } from "@boldcap/scout/conference-orcid-identities";
 import { virtualConferenceCatalogUrl } from "@boldcap/scout/conference-papers";
 import { writeRadarDatabase } from "./database.ts";
+import { hasScoutName } from "./scout-people-matches.ts";
 import { identifierOwnerQuery } from "./person-identifiers.ts";
 
 export function linkConferenceOrcidAuthors(path: string, source: ConferenceOrcidSource, input: unknown, seed = false) {
@@ -90,7 +91,7 @@ export function linkConferenceOrcidAuthors(path: string, source: ConferenceOrcid
           report.missingOwner++;
           continue;
         }
-        if (needsReview.has(candidate.orcid)) {
+        if (needsReview.has(candidate.orcid) || !hasScoutName(candidate)) {
           report.possibleDuplicate++;
           continue;
         }
