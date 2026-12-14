@@ -1,6 +1,7 @@
 import { createChatThread, readChatThread, updateChatThread } from "@boldcap/ingestion/chat-threads";
-import { PersonResearchError, readPersonReference } from "@boldcap/ingestion/person-research";
-import { createUIMessageStream, createUIMessageStreamResponse, validateUIMessages } from "ai";
+import { readPersonProfile } from "@boldcap/ingestion/people";
+import { PersonResearchError, personIdentifierUrl } from "@boldcap/ingestion/person-research";
+import { createUIMessageStream, createUIMessageStreamResponse, validateUIMessages, type UIMessageStreamWriter, type ModelMessage } from "ai";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
@@ -28,17 +29,12 @@ const chatInput = z.object({
   }),
 });
 
-function streamResponse(reply: (report: (activity: ResearchActivity[]) => void) => Promise<FounderChatMessage>) {
+type ChatWriter = UIMessageStreamWriter<FounderChatMessage>;
+
+function streamResponse(execute: (writer: ChatWriter) => Promise<void>) {
   return createUIMessageStreamResponse({
     stream: createUIMessageStream<FounderChatMessage>({
-      async execute({ writer }) {
-        const message = await reply((data) => writer.write({ type: "data-activity", data, transient: true }));
-        writer.write({ type: "start", messageId: message.id });
-        for (const part of message.parts) {
-          if (part.type === "data-research" || part.type === "data-activity") writer.write(part);
-        }
-        writer.write({ type: "finish", finishReason: "stop" });
-      },
+      execute: ({ writer }) => execute(writer),
       onError(error) {
         if (error instanceof RequestError || error instanceof PersonResearchError) return error.message;
         return "The chat could not complete this turn. Try again.";
@@ -83,12 +79,22 @@ export async function POST(request: Request) {
     const predecessor = stored.at(answered ? -3 : retry ? -2 : -1);
     const stale = new RequestError("This chat changed in another tab. Reopen the thread to continue.", 409);
     if (predecessor?.id !== previousMessageId) throw stale;
-    if (answered) return streamResponse(async () => last);
+    if (answered) return streamResponse(async (writer) => {
+      writer.write({ type: "start", messageId: last.id });
+      for (const part of last.parts) {
+        if (part.type === "text") {
+          writer.write({ type: "text-start", id: last.id });
+          writer.write({ type: "text-delta", id: last.id, delta: part.text });
+          writer.write({ type: "text-end", id: last.id });
+        }
+        if (part.type === "data-research" || part.type === "data-activity") writer.write(part);
+      }
+      writer.write({ type: "finish", finishReason: "stop" });
+    });
     if (!retry && stored.some(({ id }) => id === message.id)) throw stale;
 
     const personId = thread ? thread.personId : requestedPerson;
-    const person = !thread && personId
-      ? readPersonReference(path, personId) : null;
+    const person = personId ? readPersonProfile(path, personId) : null;
     if (!thread && personId && !person) throw new RequestError("This Person is no longer in Radar.", 404);
     const latest = retry ? last : message;
     const messages = retry ? stored : [...stored, latest];
@@ -99,31 +105,32 @@ export async function POST(request: Request) {
       : []);
     const reviewId = briefs.at(-1);
     const saved = reviewId ? await readSavedResearchReview(path, reviewId) : undefined;
-    if (reviewId && !saved) throw new RequestError("That saved review could not be found. Start a new chat.", 404);
 
-    const userMessages = messages.filter(({ role }) => role === "user");
     const latestText = messageText(latest);
-    const text = saved || userMessages.length === 1 ? latestText
-      : userMessages.slice(0, -1).map(messageText).join("\n").slice(0, 16_000);
-    const clarification = !saved && userMessages.length > 1 ? latestText || undefined : undefined;
-    const priorQuestion = clarification ? predecessor?.parts.find((part) =>
-      part.type === "data-research" && part.data.kind === "clarification") : undefined;
-    const clarificationQuestion = priorQuestion?.type === "data-research" && priorQuestion.data.kind === "clarification"
-      ? priorQuestion.data.question : undefined;
-    const extractedDeck = saved ? undefined : await deckText(userMessages) || undefined;
-    if (!latestText && !extractedDeck && (!personId || saved)) throw new RequestError("Enter a message or attach a PDF.");
-    if (saved && latest.parts.some((part) => part.type === "file")) {
-      throw new RequestError("Start a new chat to review another PDF.");
-    }
-
-    const intake = { text, personId, clarification, deckText: extractedDeck };
-    const discussion = saved ? {
-      saved,
-      context: messages.slice(0, -1).flatMap((message) => message.parts.flatMap((part) => {
-        if (message.role === "user" && part.type === "text") return [`User: ${part.text}`];
-        if (message.role === "assistant" && part.type === "data-research" && part.data.kind === "answer") return [`Assistant: ${part.data.reply}`];
+    const hasNewDeck = latest.parts.some((part) => part.type === "file");
+    if (!latestText && !hasNewDeck) throw new RequestError("Enter a message or attach a PDF.");
+    const deckMessage = messages.findLast((entry) => entry.role === "user" && entry.parts.some((part) => part.type === "file"));
+    const extractedDeck = deckMessage ? await deckText([deckMessage]) || undefined : undefined;
+    const history: ModelMessage[] = messages.slice(-13, -1).flatMap(({ role, parts }) => {
+      if (role === "system") return [];
+      const text = parts.flatMap((part) => {
+        if (part.type === "text") return [part.text];
+        if (part.type === "data-activity") {
+          return part.data.flatMap((step) => step.results?.map(({ title, url }) => `${title} ${url}`) ?? []);
+        }
+        if (part.type === "data-research") {
+          if (part.data.kind === "answer") return [part.data.reply];
+          if (part.data.kind === "clarification") return [part.data.question];
+          return [`Saved founder review for ${part.data.person.name}. ${part.data.personUrl}`];
+        }
         return [];
-      })).join("\n").slice(-12_000),
+      }).join("\n").slice(0, 16000);
+      return text ? [{ role, content: text }] : [];
+    });
+    const intake = { text: latestText, personId, deckText: extractedDeck };
+    const attachedPerson = person ? {
+      id: person.id, name: person.name, summary: person.summary,
+      profiles: person.identifiers.flatMap(({ kind, value }) => personIdentifierUrl(kind, value) ?? []).slice(0, 8),
     } : undefined;
 
     const title = person?.name || latestText.replace(/\s+/g, " ").slice(0, 72) || "Pitch deck";
@@ -133,19 +140,44 @@ export async function POST(request: Request) {
     if (!storedTurn) throw stale;
     const revision = (thread?.revision ?? 0) + 1;
 
-    return streamResponse(async (report) => {
+    return streamResponse(async (writer) => {
+      const id = randomUUID();
+      const response: FounderChatMessage = { id, role: "assistant", parts: [] };
       const activity = new Map<number, ResearchActivity>();
+      let text = "";
+      writer.write({ type: "start", messageId: id });
+      function onText(delta: string) {
+        if (!delta) return;
+        if (!text) writer.write({ type: "text-start", id });
+        text += delta;
+        writer.write({ type: "text-delta", id, delta });
+      }
+
       const data = await runProfileResearch(path, {
-        ...intake, clarificationQuestion, reviewId: researchReviewId(`${threadId}:${latest.id}`, intake), discussion,
+        ...intake, reviewId: researchReviewId(`${threadId}:${latest.id}`, { text: latestText, personId }),
+        chat: { history, savedReview: saved, attachedPerson: attachedPerson ?? undefined, onText },
       }, request.signal, (step) => {
         activity.set(step.id, step);
-        report([...activity.values()]);
+        writer.write({ type: "data-activity", id: "tools", data: [...activity.values()] });
+      }).catch((error) => {
+        if (request.signal.aborted || !activity.size) throw error;
+        onText("\n\nRadar couldn’t finish the response. Expand tool activity to see the results so far.");
       });
-      const response: FounderChatMessage = { id: randomUUID(), role: "assistant", parts: [] };
-      if (activity.size) response.parts.push({ type: "data-activity", data: [...activity.values()] });
-      response.parts.push({ type: "data-research", data });
+      if (activity.size) response.parts.push({ type: "data-activity", id: "tools", data: [...activity.values()] });
+      if (!text.trim() && data?.kind !== "brief") {
+        if (!activity.size) throw new RequestError("The model returned an empty response. Try again.", 502);
+        onText("Expand tool activity to see the results. The model returned no summary.");
+      }
+      if (text) {
+        writer.write({ type: "text-end", id });
+        response.parts.push({ type: "text", text });
+      }
+      if (data?.kind === "brief") {
+        response.parts.push({ type: "data-research", data });
+        writer.write({ type: "data-research", data });
+      }
       if (!update(revision, [...messages, response])) throw stale;
-      return response;
+      writer.write({ type: "finish", finishReason: "stop" });
     });
   } catch (error) {
     return failure(

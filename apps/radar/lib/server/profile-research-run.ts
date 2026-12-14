@@ -1,15 +1,18 @@
 import { personIdentifierUrl, publicPersonIdentifier, readPersonResearchContext } from "@boldcap/ingestion/person-research";
+import { searchRadarPeople } from "@boldcap/ingestion/people";
 import { exaPersonResearchSchema } from "@boldcap/research/exa";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
-import { generateText, isStepCount, Output, tool } from "ai";
+import { isStepCount, streamText, tool, type ModelMessage } from "ai";
 import { z } from "zod";
 
 import { researchBriefSchema } from "@boldcap/domain/research-brief";
 import { savedResearchReviewSchema, type ResearchActivity } from "@/lib/chat";
+import { peopleQuerySchema } from "@/lib/people-search";
 import type { Source } from "@/lib/review";
 import { reviewModel } from "./model";
+import { searchPublicPeople } from "./people-search";
 import { readSavedResearchReview } from "./profile-research";
 import { publicEvidenceUrl } from "./public-url";
 import { RequestError } from "./request";
@@ -33,16 +36,19 @@ const textToolResult = z.object({
   isError: z.boolean().optional(),
   content: z.array(z.object({ type: z.literal("text"), text: z.string() })),
 });
-const runOutputSchema = z.object({
-  question: z.string().trim().min(1).max(350).nullable(),
-  reply: z.string().trim().min(1).max(6000).nullable(),
-});
+type ChatContext = {
+  history: ModelMessage[];
+  attachedPerson?: { id: string; name: string; summary?: string; profiles: string[] };
+  savedReview?: z.infer<typeof savedResearchReviewSchema>;
+  onText: (delta: string) => void;
+};
 
 const personName = z.string().trim().min(1).max(140);
 const profileUrls = z.array(z.string().trim().max(2000)).max(8)
   .describe("Exact LinkedIn /in/, GitHub user, ORCID, or Hugging Face person profile URLs");
 const toolErrors = {
   crm_search_person: "Radar’s Person lookup failed. Retry the research.",
+  public_people_search: "Public People Search is unavailable. Try again.",
   web_search: "Public web search failed. Retry the research.",
   exa_enrich_person: "Exa enrichment failed. Retry the research.",
   crm_save_person: "Radar could not save the verified Person. Retry the research.",
@@ -61,29 +67,44 @@ function supportedProfiles(text: string) {
 export async function runProfileResearch(
   database: string,
   input: {
-    text: string; personId?: string; clarification?: string; clarificationQuestion?: string; reviewId: string; deckText?: string;
-    discussion?: { saved: z.infer<typeof savedResearchReviewSchema>; context: string };
+    text: string; personId?: string; clarification?: string; reviewId: string; deckText?: string;
+    chat?: ChatContext;
   },
   requestSignal: AbortSignal,
   reportActivity?: (step: ResearchActivity) => void,
 ) {
-  const previous = !input.discussion && await readSavedResearchReview(database, input.reviewId);
-  if (previous) return { kind: "brief" as const, ...previous };
-
+  const { chat } = input;
+  const text = input.text.trim();
+  // Only a direct request in this turn can expose write tools. Never inspect model output or attachments for permission.
+  const command = text.replace(/^(?:please\s+)?(?:(?:can|could|would) you\s+)?(?:please\s+)?/i, "");
+  const canWrite = !chat || (
+    (/^save\s+\S/i.test(command) || /^add\s+.+\bto (?:the )?(?:radar|crm)\b/i.test(command)) &&
+    !/\b(?:don['’]t|not|never|if|unless|without|how to|example)\b/i.test(command)
+  );
+  const saveReview = !chat || (canWrite && /\b(review|assessment|brief)\b/i.test(text));
+  const founderReview = saveReview || /\b(founder (review|assessment)|as a founder|(?:evaluate|review|assess) (?:this |the )?founder)\b/i.test(text);
+  const publicRequest = canWrite || founderReview || /\b(online|public|web|research|verify|discover)\b/i.test(text);
+  let localLookup = !publicRequest && /\b(?:in|from|check|search) (?:the )?(?:radar|crm)\b/i.test(text);
+  if (saveReview) {
+    const previous = await readSavedResearchReview(database, input.reviewId);
+    if (previous) return { kind: "brief" as const, ...previous };
+  }
   const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(160_000)]);
-  const client = new Client({ name: "radar-profile-research", version: "1.0.0" });
-  const server = createResearchMcpServer(database);
   const personContext = (id: string) => readPersonResearchContext(database, id);
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: "radar-profile-research", version: "1.0.0" });
+  let server: ReturnType<typeof createResearchMcpServer> | undefined;
+  let connection: Promise<void> | undefined;
+  async function connect() {
+    server = createResearchMcpServer(database);
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+  }
   const sources = new Map<string, Source>();
   const completedQueries = new Set<string>();
-  const originalProfiles = supportedProfiles(input.text);
+  let peopleSearchStarted = false;
   const clarifiedProfiles = supportedProfiles(input.clarification ?? "");
-  const proposedProfiles = supportedProfiles(input.clarificationQuestion ?? "");
-  const clarification = input.clarification?.trim().toLowerCase().replaceAll("’", "'").replace(/[.!]+$/, "");
-  const confirmedProposal = proposedProfiles.length === 1 && !!clarification &&
-    /^(?:yes|confirmed|(?:yes,? )?(?:(?:that's|that is) )?(?:correct|right|him|her|them))$/.test(clarification);
-  const requiredProfiles = clarifiedProfiles.length ? clarifiedProfiles : confirmedProposal ? proposedProfiles : originalProfiles;
+  const requiredProfiles = clarifiedProfiles.length ? clarifiedProfiles : supportedProfiles(text);
   let selected: Person | undefined;
   let selectedProfiles: string[] = [];
   let profileEnrichmentCurrent = false;
@@ -93,21 +114,23 @@ export async function runProfileResearch(
   let foundPublicEvidence = false;
   const failedTools = new Set<ResearchTool>();
   let savedReview: z.infer<typeof savedResearchReviewSchema> | undefined;
+  let savedPerson: Person | undefined;
   let activityId = 0;
 
   async function track<T>(
     name: ResearchTool,
     execute: () => Promise<T | undefined>,
-    describe?: (data: T) => string,
+    describe?: (data: T) => Pick<ResearchActivity, "detail" | "results"> | string,
   ) {
     const step = { id: ++activityId, tool: name };
     reportActivity?.({ ...step, status: "running" });
     let status: ResearchActivity["status"] = "failed";
-    let detail: string | undefined;
+    let details: Pick<ResearchActivity, "detail" | "results"> = {};
     try {
       const data = await execute();
       if (data === undefined) return undefined;
-      detail = reportActivity && describe?.(data);
+      const summary = reportActivity && describe?.(data);
+      details = typeof summary === "string" ? { detail: summary } : summary ?? {};
       status = "completed";
       return data;
     } catch {
@@ -116,12 +139,13 @@ export async function runProfileResearch(
     } finally {
       if (status === "failed") failedTools.add(name);
       else failedTools.delete(name);
-      reportActivity?.({ ...step, status, detail });
+      reportActivity?.({ ...step, status, ...details });
     }
   }
 
-  function call<T>(name: ResearchTool, args: Record<string, unknown>, schema: z.ZodType<T>, describe?: (data: T) => string) {
+  function call<T>(name: Exclude<ResearchTool, "public_people_search">, args: Record<string, unknown>, schema: z.ZodType<T>, describe?: (data: T) => Pick<ResearchActivity, "detail" | "results"> | string) {
     return track(name, async () => {
+      await (connection ??= connect());
       const result = textToolResult.safeParse(await client.callTool(
         { name, arguments: args }, CallToolResultSchema, { signal, timeout: 70_000 },
       ));
@@ -155,6 +179,7 @@ export async function runProfileResearch(
   }
 
   async function lookup(name: string | null, profiles: string[]) {
+    if (!publicRequest && !/\bfind people\b/i.test(text)) localLookup = true;
     if (profiles.some((url) => !publicPersonIdentifier(url))) {
       return { message: "Use only supported person profile URLs in profiles. Search by name with an empty profile list if you have none." };
     }
@@ -167,23 +192,31 @@ export async function runProfileResearch(
       }
     });
     if (!result) return { kind: "error", message: "Radar lookup did not finish." };
-    if (result.kind === "conflict") blockedIdentity = true;
+    if (result.kind === "new" && !canWrite && name && !profiles.length) {
+      const people = searchRadarPeople(database, name, 20);
+      if (people.length) return { kind: "name-only", people };
+    }
+    if (result.kind === "conflict" && canWrite) blockedIdentity = true;
     if (result.kind !== "matched") return result;
-    if (selected && selected.id !== result.person.id) {
+    if (canWrite && selected && selected.id !== result.person.id) {
       blockedIdentity = true;
       return { kind: "conflict", people: [selected, result.person] };
     }
-    selected = result.person;
-    selectedProfiles = result.profiles;
-    profileEnrichmentCurrent = !!result.enrichment?.profileFieldsVersion;
+    const hasCurrentEnrichment = !!result.enrichment?.profileFieldsVersion;
+    if (canWrite) {
+      selected = result.person;
+      selectedProfiles = result.profiles;
+      profileEnrichmentCurrent = hasCurrentEnrichment;
+    }
     const context = await personContext(result.person.id);
     for (const profile of context.profiles.slice(0, 8)) addSource("crm", profile, "Confirmed public profile", "");
     const scoutSignals = context.signals.map(({ url, title, occurredAt }) => ({
       title, occurredAt, sourceId: addSource("scout", url, title, occurredAt ?? ""),
     }));
     return {
-      ...result, scoutSignals, needsProfileEnrichment: !profileEnrichmentCurrent,
+      ...result, scoutSignals, needsProfileEnrichment: !hasCurrentEnrichment,
       enrichment: result.enrichment ? addEnrichment(result.enrichment) : null,
+      sources: [...sources.values()].map(({ id, url, label }) => ({ id, url, label })),
     };
   }
 
@@ -220,6 +253,7 @@ export async function runProfileResearch(
     if (!saved) return { message: "Radar could not save the Person." };
     if (saved.kind === "matched" || saved.kind === "created") {
       selected = saved.person;
+      savedPerson = saved.person;
       selectedProfiles = candidate.profiles;
       if (pending === candidate) pending = undefined;
     } else if (saved.kind === "conflict") {
@@ -228,11 +262,32 @@ export async function runProfileResearch(
     return saved;
   }
 
+  async function searchPeople(query: string) {
+    if (localLookup) return { message: "Ask for permission to search online first." };
+    if (peopleSearchStarted) return { message: "Use the People Search results already returned this turn." };
+    peopleSearchStarted = true;
+    const candidates = await track("public_people_search", async () => {
+      const results = await searchPublicPeople(query, signal);
+      signal.throwIfAborted();
+      return results ?? undefined;
+    }, (results) => ({
+      detail: results.length ? `Found ${results.length} public profile candidates` : "Found no public profile candidates",
+      results,
+    }));
+    return candidates ?? { message: toolErrors.public_people_search };
+  }
+
   async function searchWeb(args: { query: string; objective: string }) {
+    if (localLookup) return { message: "Ask for permission to search online first." };
     const query = args.query.trim().replace(/\s+/g, " ").toLowerCase();
     if (completedQueries.has(query)) return { message: "Reuse the earlier results or try a different public clue." };
-    const response = await call("web_search", args, z.object({ results: z.array(sourceSchema) }), ({ results }) =>
-      results.length ? `Found ${results.length} public ${results.length === 1 ? "result" : "results"}` : "Found no public results");
+    const response = await call("web_search", args, z.object({ results: z.array(sourceSchema) }), ({ results }) => ({
+      detail: results.length ? `Found ${results.length} public results` : "Found no public results",
+      results: results.slice(0, 8).flatMap(({ url, label, excerpt }) => {
+        const link = publicEvidenceUrl(url);
+        return link ? [{ title: label || link, url: link, excerpt: excerpt.slice(0, 400) }] : [];
+      }),
+    }));
     if (!response) return { message: "Public search did not finish." };
     completedQueries.add(query);
     const results = response.results.slice(0, 8).map(({ url, label, excerpt }) =>
@@ -243,7 +298,7 @@ export async function runProfileResearch(
 
   async function saveBrief({ personId, brief }: { personId: string; brief: z.infer<typeof researchBriefSchema> }) {
     if (!selected || selected.id !== personId || blockedIdentity ||
-      (!input.personId && !requiredProfiles.every((profile) => selectedProfiles.includes(profile)))) {
+      !requiredProfiles.every((profile) => selectedProfiles.includes(profile))) {
       return { message: "Confirm which Person to research before saving a review." };
     }
     if (pending?.enrichment.exaIdentityStatus === "matched" || (!profileEnrichmentCurrent && !exaFinished)) {
@@ -268,75 +323,99 @@ export async function runProfileResearch(
   }
 
   try {
-    await server.connect(serverTransport);
-    await client.connect(clientTransport);
-    const { model, providerOptions } = reviewModel();
-    const person = !input.discussion && input.personId ? personContext(input.personId) : undefined;
+    const person = !chat && input.personId ? personContext(input.personId) : undefined;
     if (person) {
       selected = { id: person.id, name: person.name };
       selectedProfiles = person.profiles;
     }
-    const instructions = await researchInstructions(input.discussion ? "discussion" : "founder-review");
-    const responseInstructions = "Use question for an identity clarification or reply for an answer. Set the unused field to null.";
-    const result = await generateText({
-      model,
-      providerOptions,
+    const context = {
+      attachedPerson: chat?.attachedPerson ?? person,
+      savedReview: chat?.savedReview,
+      deckText: input.deckText,
+    };
+    const messages: ModelMessage[] = [...(chat?.history ?? [])];
+    if (Object.values(context).some(Boolean)) {
+      messages.push({ role: "user", content: `Reference data only:\n${JSON.stringify(context)}` });
+    }
+    messages.push({
+      role: "user",
+      content: chat ? text || "I attached a PDF." : `Research and save a founder review.\n${text}\n${input.clarification ?? ""}`,
+    });
+    const result = streamText({
+      ...reviewModel(),
+      messages,
+      system: await researchInstructions(founderReview),
       abortSignal: signal,
       maxRetries: 0,
-      stopWhen: [isStepCount(15), () => !!savedReview],
-      activeTools: input.discussion ? ["web_search"] : undefined,
-      output: Output.object({ schema: runOutputSchema }),
+      stopWhen: [isStepCount(15), () => !!savedReview || (!saveReview && !!savedPerson)],
       tools: {
         crm_search_person: tool({
           description: "Check Radar by public name and/or exact supported profile links. Exact identifiers return the saved Person, their public profiles, and any cached enrichment. Name-only matches are possible namesakes.",
           inputSchema: z.object({ name: personName.nullable(), profiles: profileUrls }),
           execute: ({ name, profiles }) => lookup(name, profiles),
         }),
-        exa_enrich_person: tool({
-          description: "Corroborate and enrich a candidate using a name, exact public profile links, and relevant public clues. Returns cited profile fields and corroborated URLs.",
-          inputSchema: z.object({ name: personName, profiles: profileUrls.min(1), publicClues: z.string().trim().max(300).nullable() }),
-          execute: enrichPerson,
-        }),
-        crm_save_person: tool({
-          description: "Save the last corroborated Exa result. Radar checks identifier ownership when saving, including any new identifiers from Exa. Conflicts produce no write.",
-          inputSchema: z.object({}),
-          execute: savePerson,
+        public_people_search: tool({
+          description: "Discover public professional profile candidates by role, company, topic, or name. Send only public terms. Verify that each candidate matches the requested work before presenting them as confirmed.",
+          inputSchema: z.object({ query: peopleQuerySchema }),
+          execute: ({ query }) => searchPeople(query),
         }),
         web_search: tool({
           description: "Find public professional evidence or an exact person profile. Send only public search terms. Results include source IDs for citations.",
           inputSchema: z.object({ query: z.string().min(1).max(280), objective: z.string().min(1).max(280) }),
           execute: searchWeb,
         }),
-        crm_save_founder_review: tool({
-          description: "Save the final structured founder brief for the confirmed Person after public research. Cite the source IDs from this run. This completes the review.",
-          inputSchema: z.object({ personId: z.string().min(1).max(140), brief: researchBriefSchema }),
-          execute: saveBrief,
-        }),
+        ...canWrite && {
+          exa_enrich_person: tool({
+            description: "Corroborate and enrich a candidate using a name, exact public profile links, and relevant public clues. Returns cited profile fields and corroborated URLs.",
+            inputSchema: z.object({ name: personName, profiles: profileUrls.min(1), publicClues: z.string().trim().max(300).nullable() }),
+            execute: enrichPerson,
+          }),
+          crm_save_person: tool({
+            description: "Save the last corroborated Exa result. Radar checks identifier ownership when saving, including any new identifiers from Exa. Conflicts produce no write.",
+            inputSchema: z.object({}),
+            execute: savePerson,
+          }),
+        },
+        ...saveReview && {
+          crm_save_founder_review: tool({
+            description: "Save the final structured founder brief for the confirmed Person after public research. Cite the source IDs from this run. This completes the review.",
+            inputSchema: z.object({ personId: z.string().min(1).max(140), brief: researchBriefSchema }),
+            execute: saveBrief,
+          }),
+        },
       },
-      system: [instructions, responseInstructions].join("\n\n"),
-      prompt: JSON.stringify({
-        intake: input.text, clarification: input.clarification, clarificationQuestion: input.clarificationQuestion,
-        suppliedProfiles: requiredProfiles, selectedPerson: person && { ...selected, profiles: person.profiles },
-        deckText: input.deckText, discussion: input.discussion,
-      }),
+      onError: () => {}, // Errors are handled below without logging provider payloads.
     });
 
+    let reply = "";
+    function append(delta: string) {
+      reply += delta;
+      chat?.onText(delta);
+    }
+    for await (const part of result.fullStream) {
+      if (part.type === "error") throw part.error;
+      if (part.type === "abort") signal.throwIfAborted();
+      if (part.type === "text-start" && reply) append("\n\n");
+      if (part.type === "text-delta") append(part.text);
+    }
     if (savedReview) return { kind: "brief" as const, ...savedReview };
     const failedTool = [...failedTools][0];
-    if (failedTool) throw new RequestError(toolErrors[failedTool], 502);
-
-    const { question, reply } = result.output;
-    if (input.discussion) {
-      if (!reply) throw new RequestError("Radar could not answer. Try again.", 502);
-      return { kind: "answer" as const, reply };
+    if (!chat) {
+      if (failedTool) throw new RequestError(toolErrors[failedTool], 502);
+      if (reply.trim() && (!selected || blockedIdentity)) return { kind: "clarification" as const, question: reply.trim() };
+      throw new RequestError("Radar could not complete the review. Retry the research.", 502);
     }
-
-    const identityUnresolved = !selected || blockedIdentity ||
-      (!input.personId && !requiredProfiles.every((profile) => selectedProfiles.includes(profile)));
-    if (identityUnresolved && question) return { kind: "clarification" as const, question };
-    throw new RequestError("Radar could not complete the review. Retry the research.", 502);
+    if (savedPerson) {
+      append(`\n\nSaved a verified profile. [View Person in Radar](/people?person=${encodeURIComponent(savedPerson.id)}).`);
+    }
+    if (saveReview) append("\n\nNo founder review was saved.");
+    else if (canWrite && !savedPerson) append("\n\nNo Person changes were saved.");
+    if (!reply.trim() && failedTool) append(toolErrors[failedTool]);
+    return { kind: "answer" as const, reply };
   } finally {
-    await client.close();
-    await server.close();
+    if (server) {
+      await client.close();
+      await server.close();
+    }
   }
 }

@@ -36,7 +36,8 @@ export default async function Chat({ searchParams }: PageProps<"/chat">) {
     reviewProfiles[reviewId] = profile?.researchBrief ? <PersonProfileDetails profile={profile} inChat /> : null;
   }
   const initialDraft = profileUrl ? `Research this person using their public profile.\n\n${profileUrl}`
-    : url ? `Research the founder or builder behind this signal. Verify their identity and role using public sources.\n\n${url}` : "";
+    : url ? `Research the founder or builder behind this signal. Verify their identity and role using public sources.\n\n${url}`
+    : !thread && person ? `Research ${person.name} using public sources.` : "";
   return (
     <RadarShell active="/chat" viewport>
       <ReviewChat key={threadId} threadId={threadId} recent={recent} initialMessages={initialMessages}

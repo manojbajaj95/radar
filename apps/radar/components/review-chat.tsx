@@ -26,6 +26,7 @@ function readAttachment(file: File): Promise<string> {
 
 const activityLabels: Record<ResearchActivity["tool"], string> = {
   crm_search_person: "Radar People lookup",
+  public_people_search: "Public People Search",
   web_search: "Web search",
   exa_deep_research: "Exa deep research",
   get_linkedin_profile: "LinkedIn profile lookup",
@@ -39,16 +40,26 @@ function ResearchActivityDetails({ steps, busy }: { steps: ResearchActivity[]; b
     <details className="group -mt-2 w-fit max-w-full text-sm text-muted-foreground">
       <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 rounded-md px-2 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
         <ChevronRight aria-hidden="true" className="size-4 shrink-0 group-open:rotate-90" />
-        Research activity
+        Tool activity
         {busy && <span role="status" className="inline-flex items-center gap-1.5">
           <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin motion-reduce:animate-none" /> Working…
         </span>}
       </summary>
       <ul className="ml-4 space-y-2 border-l border-border py-1 pl-3 [overflow-wrap:anywhere]">
-        {steps.map(({ id, tool, status, detail }) => (
+        {steps.map(({ id, tool, status, detail, results }) => (
           <li key={id}>
             <span className="font-medium text-foreground">{activityLabels[tool]}</span>
             {" · "}{detail ?? (status === "running" && busy ? "In progress" : status === "completed" ? "Completed" : "Didn’t finish")}
+            {results?.length ? (
+              <ul className="mt-2 space-y-2">
+                {results.map(({ title, url, excerpt }, index) => (
+                  <li key={index}>
+                    <a href={url} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-4">{title}</a>
+                    {excerpt && <p className="mt-0.5">{excerpt}</p>}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </li>
         ))}
         {busy && !steps.some(({ status }) => status === "running") && <li>Preparing the response…</li>}
@@ -72,11 +83,10 @@ export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "
       body: { threadId: id, personId: body?.personId, message: messages.at(-1), previousMessageId: messages.at(-2)?.id },
     }),
   }));
-  const [activity, setActivity] = useState<ResearchActivity[]>([]);
-  const { messages, sendMessage, regenerate, status, error, stop, clearError } = useChat<FounderChatMessage>({
+  const { messages, setMessages, sendMessage, regenerate, status, error, stop, clearError } = useChat<FounderChatMessage>({
     id: threadId, messages: initialMessages, transport,
-    onData(part) {
-      if (part.type === "data-activity") setActivity(part.data);
+    onFinish({ isAbort, isError, message }) {
+      if (isAbort || isError) setMessages((current) => current.filter((item) => item.id !== message.id || item.role === "user"));
     },
   });
   const [text, setText] = useState(initialDraft);
@@ -91,11 +101,9 @@ export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "
   const briefs = messages.flatMap(({ parts }) => parts.flatMap((part) =>
     part.type === "data-research" && part.data.kind === "brief" ? [part.data] : [],
   ));
-  const hasReview = briefs.length > 0;
   const selectedBrief = briefs.find(({ reviewId }) => reviewId === selectedReviewId) ?? briefs.at(-1);
   const selectedPerson = selectedBrief?.person ?? person;
   const profileOpen = Boolean(selectedPerson) && !profileCollapsed;
-  const initialPerson = messages.length === 0 ? person : undefined;
   const lastMessage = messages.at(-1);
 
   function clearAttachment() {
@@ -110,7 +118,7 @@ export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy || readingFile || (!text.trim() && !file && !initialPerson)) return;
+    if (busy || readingFile || (!text.trim() && !file)) return;
     setFileError("");
     clearError();
     const url = new URL(window.location.href);
@@ -121,10 +129,9 @@ export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "
       const files = file ? [{
         type: "file" as const, mediaType: "application/pdf", filename: file.name, url: await readAttachment(file),
       }] : undefined;
-      const message = text.trim() || (initialPerson && !file ? `Review ${initialPerson.name}.` : "");
+      const message = text.trim();
       setText("");
       clearAttachment();
-      setActivity([]);
       await sendMessage({ text: message, files }, { body: { personId: person?.id } });
     } catch (error) {
       setFileError(error instanceof Error ? error.message : "Could not send the message.");
@@ -167,20 +174,21 @@ export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "
         <Conversation aria-label="Conversation" className="min-h-0">
           <ConversationContent className="gap-5 px-0 py-5 sm:py-7">
             {messages.length === 0 && <p className="max-w-[60ch] text-sm leading-relaxed text-muted-foreground">
-              {person ? <>Researching {person.name}. Add context if you have it.</>
-                : "Paste a public profile or intro, or upload a PDF deck to research a founder."}
+              {person ? <>Ask about {person.name} or start with another question.</>
+                : "Ask a question, find people, or request research."}
             </p>}
-            {messages.map((message, index) => {
-              const replyActivity = messages[index + 1]?.parts.find((part) => part.type === "data-activity")?.data;
-              const activeTurn = message === lastMessage && message.role === "user";
-              const steps = activeTurn ? activity : replyActivity;
+            {messages.map((message) => {
+              const steps = message.parts.find((part) => part.type === "data-activity")?.data;
+              const activeTurn = message === lastMessage && busy;
               return (
                 <Fragment key={message.id}>
+                  {steps?.length ? <ResearchActivityDetails steps={steps} busy={activeTurn} /> : null}
                   <Message from={message.role} className={message.role === "assistant" ? "w-full max-w-[75ch]" : "ml-auto max-w-[min(90%,65ch)]"}>
                     <MessageContent className="w-full gap-3 leading-relaxed [overflow-wrap:anywhere]">
                       <span className="sr-only">{message.role === "user" ? "You" : "Radar"}</span>
                       {message.parts.map((part, index) => {
                         const key = `${message.id}-${index}`;
+                        if (part.type === "text" && message.role === "assistant") return <MessageResponse key={key}>{part.text}</MessageResponse>;
                         if (part.type === "text") return <p key={key} className="whitespace-pre-wrap break-words">{part.text}</p>;
                         if (part.type === "file") return (
                           <p key={key} className="flex min-w-0 items-center gap-2 text-sm">
@@ -207,8 +215,11 @@ export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "
                       })}
                     </MessageContent>
                   </Message>
-                  {message.role === "user" && (Boolean(steps?.length) || (activeTurn && busy)) &&
-                    <ResearchActivityDetails steps={steps ?? []} busy={activeTurn && busy} />}
+                  {activeTurn && !steps?.length && message.role === "user" && (
+                    <span role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <LoaderCircle aria-hidden="true" className="size-4 animate-spin" /> Working…
+                    </span>
+                  )}
                 </Fragment>
               );
             })}
@@ -219,14 +230,13 @@ export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "
         {!busy && lastMessage?.role === "user" && (
           <Button variant="outline" className="mt-2 min-h-11 self-start" onClick={() => {
             clearError();
-            setActivity([]);
             void regenerate({ messageId: lastMessage.id, body: { personId: person?.id } }).finally(refreshHistory);
           }}>Retry last message</Button>
         )}
         <form onSubmit={submit} className="my-3 shrink-0 rounded-2xl border border-border bg-card p-2 sm:my-5 sm:p-3">
           <Textarea
             aria-label="Message"
-            placeholder={hasReview ? "Ask about the review…" : "Write a message…"}
+            placeholder="Write a message…"
             rows={2}
             value={text}
             maxLength={MAX_INTRO_LENGTH}
@@ -246,26 +256,22 @@ export function ReviewChat({ threadId, recent, initialMessages, initialDraft = "
             </div>
           )}
           <div className="mt-2 flex flex-wrap items-center gap-x-1 gap-y-1.5 sm:gap-x-2">
-            {!hasReview && (
-              <>
-                <input ref={picker} type="file" accept=".pdf,application/pdf" className="hidden" onChange={(event) => {
-                  const chosen = event.target.files?.[0];
-                  if (!chosen) return;
-                  if (!chosen.name.toLowerCase().endsWith(".pdf") || chosen.size > MAX_PDF_BYTES || !chosen.size) {
-                    setFileError("Choose a PDF of up to 4 MB.");
-                    clearAttachment();
-                    return;
-                  }
-                  setFileError("");
-                  setFile(chosen);
-                }} />
-                <Button type="button" variant="ghost" className="h-11 px-1.5 sm:px-2.5" onClick={() => picker.current?.click()} disabled={busy || readingFile}><Paperclip aria-hidden="true" /> {file ? "Replace PDF" : "Upload PDF"}</Button>
-              </>
-            )}
+            <input ref={picker} type="file" accept=".pdf,application/pdf" className="hidden" onChange={(event) => {
+              const chosen = event.target.files?.[0];
+              if (!chosen) return;
+              if (!chosen.name.toLowerCase().endsWith(".pdf") || chosen.size > MAX_PDF_BYTES || !chosen.size) {
+                setFileError("Choose a PDF of up to 4 MB.");
+                clearAttachment();
+                return;
+              }
+              setFileError("");
+              setFile(chosen);
+            }} />
+            <Button type="button" variant="ghost" className="h-11 px-1.5 sm:px-2.5" onClick={() => picker.current?.click()} disabled={busy || readingFile}><Paperclip aria-hidden="true" /> {file ? "Replace PDF" : "Upload PDF"}</Button>
             {busy
               ? <Button type="button" className="ml-auto h-11" variant="outline" aria-label="Stop response" onClick={() => void stop()}><Square aria-hidden="true" /> Stop</Button>
-              : <Button type="submit" className="ml-auto h-11 max-w-full px-2 whitespace-normal sm:px-2.5" disabled={readingFile || (!file && !text.trim() && !initialPerson)}>
-                {readingFile ? "Reading PDF…" : hasReview ? "Send" : "Research and save"} <ArrowUp aria-hidden="true" />
+              : <Button type="submit" className="ml-auto h-11 max-w-full px-2 whitespace-normal sm:px-2.5" disabled={readingFile || (!file && !text.trim())}>
+                {readingFile ? "Reading PDF…" : "Send"} <ArrowUp aria-hidden="true" />
               </Button>}
           </div>
         </form>

@@ -24,9 +24,12 @@ export const chatResearchSchema = z.discriminatedUnion("kind", [
 
 const researchActivitySchema = z.array(z.object({
   id: z.number().int(),
-  tool: z.enum(["crm_search_person", "web_search", "get_linkedin_profile", "exa_enrich_person", "crm_save_person", "exa_deep_research", "crm_save_founder_review"]),
+  tool: z.enum(["crm_search_person", "public_people_search", "web_search", "get_linkedin_profile", "exa_enrich_person", "crm_save_person", "exa_deep_research", "crm_save_founder_review"]),
   status: z.enum(["running", "completed", "failed"]),
   detail: z.string().max(120).optional(),
+  results: z.array(z.object({
+    title: z.string(), url: z.httpUrl(), excerpt: z.string().optional(),
+  })).optional(),
 }));
 
 export const chatDataSchemas = { research: chatResearchSchema, activity: researchActivitySchema };
