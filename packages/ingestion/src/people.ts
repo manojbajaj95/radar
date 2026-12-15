@@ -3,6 +3,7 @@ import {
   humanReviewStatusSchema, personRecordSchema, personStatusSchema,
   type HumanReviewStatus, type PersonRecord, type PersonStatus,
 } from "@boldcap/domain/person";
+import { decisionsSchema, expandDomains, groups, type Tags } from "@boldcap/domain/tags";
 import { savedResearchBriefSchema, reviewSourceSchema, type SavedResearchBrief, type ReviewSource } from "@boldcap/domain/research-brief";
 import type { ExaPersonResearch } from "@boldcap/research/exa";
 import { z } from "zod";
@@ -143,6 +144,8 @@ const savedReviewSchema = z.object({
 });
 
 export type PersonProfile = PersonRecord & {
+  autoTags: Tags | null;
+  tagOverrides: Tags;
   createdAt: string;
   updatedAt: string;
   identifiers: { kind: string; value: string; evidenceUrl: string }[];
@@ -232,6 +235,8 @@ export function personProfileFromRows(
   }));
   return {
     ...person,
+    autoTags: row.auto_tags ? decisionsSchema.parse(JSON.parse(String(row.auto_tags))) : null,
+    tagOverrides: decisionsSchema.parse(JSON.parse(String(row.tag_overrides ?? "{}"))),
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
     identifiers: identifiers.map((identifier) => ({
@@ -253,7 +258,7 @@ export function personProfileFromRows(
 }
 
 export function peopleListQueries(
-  status?: PersonStatus, dateRange?: PeopleDateRange, humanReview?: HumanReviewStatus, hasHumanReviews = true,
+  status?: PersonStatus, dateRange?: PeopleDateRange, humanReview?: HumanReviewStatus, hasHumanReviews = true, tags?: Tags, hasTags = true,
 ) {
   const conditions: string[] = [];
   const bindings: string[] = [];
@@ -271,6 +276,17 @@ export function peopleListQueries(
   if (humanReview) {
     conditions.push(`${humanReviewStatus} = ?`);
     bindings.push(humanReview);
+  }
+  for (const group of groups) {
+    const values = tags?.[group];
+    if (!values?.length) continue;
+    if (!hasTags) {
+      conditions.push("0");
+      continue;
+    }
+    conditions.push(`EXISTS (SELECT 1 FROM json_each(json_patch(COALESCE(people.auto_tags, '{}'), people.tag_overrides), ?)
+      WHERE value IN (SELECT value FROM json_each(?)))`);
+    bindings.push("$." + group, JSON.stringify(group === "domains" ? expandDomains(values) : values));
   }
   const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
   return {
@@ -310,9 +326,10 @@ export function readPersonProfileForReview(path: string, personId: string, revie
 
 export function readPeoplePage(
   path: string, requestedPage: number, pageSize: number, personId?: string, status?: PersonStatus, dateRange?: PeopleDateRange,
-  humanReview?: HumanReviewStatus,
+  humanReview?: HumanReviewStatus, tags?: Tags,
 ): {
   databaseAvailable: boolean;
+  pendingTags: number;
   page: number;
   pageCount: number;
   total: number;
@@ -326,7 +343,7 @@ export function readPeoplePage(
   }
   return readRadarDatabase(path, (db, version) => {
     const hasHumanReviews = version >= humanReviewSchemaVersion;
-    const { bindings, countQuery, pageQuery } = peopleListQueries(status, dateRange, humanReview, hasHumanReviews);
+    const { bindings, countQuery, pageQuery } = peopleListQueries(status, dateRange, humanReview, hasHumanReviews, tags, version >= 18);
     const total = Number(db.prepare(countQuery).get(...bindings)?.total);
     const pageCount = Math.max(1, Math.ceil(total / pageSize));
     const page = Math.min(requestedPage, pageCount);
@@ -334,6 +351,9 @@ export function readPeoplePage(
     const profile = personId ? readProfile(db, personId, version) : null;
     const humanReviews = profile && hasHumanReviews ? readHumanReviews(db, profile.id) : [];
     const pipelineStageChanges = profile && version >= pipelineStageSchemaVersion ? readPipelineStageChanges(db, profile.id) : [];
-    return { databaseAvailable: true, page, pageCount, total, items, profile, humanReviews, pipelineStageChanges };
-  }) ?? { databaseAvailable: false, page: 1, pageCount: 1, total: 0, items: [], profile: null, humanReviews: [], pipelineStageChanges: [] };
+    const pendingTags = version >= 18
+      ? Number(db.prepare("SELECT COUNT(*) AS total FROM people WHERE auto_tags IS NULL").get()?.total)
+      : Number(db.prepare("SELECT COUNT(*) AS total FROM people").get()?.total);
+    return { databaseAvailable: true, pendingTags, page, pageCount, total, items, profile, humanReviews, pipelineStageChanges };
+  }) ?? { databaseAvailable: false, pendingTags: 0, page: 1, pageCount: 1, total: 0, items: [], profile: null, humanReviews: [], pipelineStageChanges: [] };
 }

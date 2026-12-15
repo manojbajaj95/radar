@@ -61,7 +61,7 @@ const fields = {
   linkedin: "Canonical LinkedIn personal profile URL, only when evidence ties it to this author.",
   github: "Canonical GitHub user profile URL, only when evidence ties it to this author.",
   orcid: "Canonical ORCID profile URL, only when evidence ties it to this author.",
-  summary: "One factual sentence about this author's observed work and supported professional context. Cite the paper and any source needed to substantiate additional facts.",
+  summary: "One factual sentence about this author's observed work and supported professional context, including usual work location if explicitly documented. Cite the paper and any source needed to substantiate additional facts.",
 };
 const scoutFields = {
   ...fields,
@@ -74,7 +74,7 @@ const publicProfileFields = {
   identityEvidence: "Explain the strongest evidence connecting this person to the supplied profile URLs and disambiguating namesakes. Cite the exact supplied profile when the evidence verifies it, including a supplied Hugging Face profile.",
   educationInstitution: "Name of the most relevant university or school that public sources explicitly say this person attended. Prefer the school in the identity clues if corroborated. Give only the institution name. Never infer attendance from a visit, talk or professional affiliation.",
   founderOrganization: "Name of the organization that reliable public sources say this person founded or co-founded. Prefer the organization in the identity clues if corroborated. A past founder affiliation is valid here. Give only the organization name and use the same spelling as employer when the organization is the same.",
-  summary: "Summarize the person's publicly documented professional background and work in one factual sentence.",
+  summary: "Summarize the person's publicly documented professional background and work in one factual sentence. Include usual work location, prior ventures and exits only when documented. Never infer location from employer headquarters or travel.",
 };
 
 export const scoutIdentityStatusSchema = z.enum(["matched", "ambiguous", "unresolved"]);

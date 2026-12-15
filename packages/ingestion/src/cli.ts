@@ -14,6 +14,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { listScoutJobs, requeueFailedScoutJob } from "./scout-jobs.ts";
 import { backfillHuggingFaceClaims, processScoutJob, queueScoutBackfill, queueScoutCollection, queueScoutObservations } from "./scout-worker.ts";
 import { queueDailyScout } from "./scout-schedule.ts";
+import { startTagWorker } from "./person-tags.ts";
 import { mergeRadarPeople } from "./person-merges.ts";
 import { runScoutFollowUp } from "./scout-follow-up.ts";
 import { previewScoutEnrichment, readHuggingFaceEdition } from "./scout-enrichment.ts";
@@ -106,6 +107,8 @@ try {
     let nextBackfill = 0;
     let stopping = false;
     for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => { stopping = true; });
+    const tagKey = process.env.OPENROUTER_KEY?.trim() || process.env.OPENROUTER_API_KEY?.trim();
+    if (!values.once && tagKey && process.env.RADAR_TAG_WORKER !== "0") startTagWorker(db, tagKey, () => stopping);
     while (!stopping) {
       const now = new Date();
       const day = now.toISOString().slice(0, 10);

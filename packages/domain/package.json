@@ -5,6 +5,7 @@
   "license": "UNLICENSED",
   "type": "module",
   "exports": {
+    "./tags": "./src/tags.ts",
     ".": "./src/index.ts",
     "./person": "./src/person.ts",
     "./product-feedback": "./src/product-feedback.ts",

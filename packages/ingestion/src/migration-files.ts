@@ -16,4 +16,5 @@ export const radarMigrationFiles = [
   ["015-pipeline-stage-changes.sql", new URL("./migrations/015-pipeline-stage-changes.sql", import.meta.url)],
   ["016-product-feedback.sql", new URL("./migrations/016-product-feedback.sql", import.meta.url)],
   ["017-review-batches.sql", new URL("./migrations/017-review-batches.sql", import.meta.url)],
+  ["018-person-tags.sql", new URL("./migrations/018-person-tags.sql", import.meta.url)],
 ] as const;

@@ -31,6 +31,16 @@ Use `crm_search_person` to look for a matching Person and saved Exa findings. If
 
 Radar Chat uses the [agent prompt](apps/radar/radar-agent.md) and loads the [founder-review skill](apps/radar/skills/founder-review/SKILL.md) when you start a review.
 
+## People tags
+
+Open **People → Filters** to combine geography, education, experience, founder history, career stage, technical background and domain. Select any matching value within each category. All selected categories must match. Choosing a broad domain such as Inference also includes its subdomains. The directory defaults to everyone. The URL retains applied filters for paging, opening profiles and bulk review selection.
+
+On a profile, **Edit tags** replaces the automatic choices for the categories you edit. **Restore automatic tags** removes that category’s override when you save. Manual choices survive new enrichment. Pending means classification has not finished. Categories without support are omitted. A past engineering or technical research role counts toward technical background, including for current business leaders. The Technical background dropdown applies immediately. Decider chooses Technical or Non-technical from the supplied work context. Sparse evidence can lead to mistakes. Profiles with no evidence stay untagged. Geography describes a documented usual work base.
+
+The continuous Scout worker uses the OpenRouter key to backfill existing people and classify new or updated records using Perplexity Decider V1.3 (free). Set `RADAR_TAG_WORKER=0` to disable this part of the worker. It sends professional summaries, education, employment, selected cited findings and up to twelve linked work titles to OpenRouter. It excludes the notes and review fields. No extra Exa searches are made. Free endpoint throttling can delay tagging. Failed calls remain pending for retry. The single-pass Scout command does not start the tag worker.
+
+The tag choices and domain tree live in [tags.ts](packages/domain/src/tags.ts). [decider.ts](packages/ingestion/src/decider.ts) defines the questions and thresholds. Only the assigned tags and category overrides are stored. Tags do not set pipeline stage or human review status.
+
 ## Background AI reviews
 
 In People, select rows or check the header to select the current page. Choose **Select all matching founders** to include other pages with the same filters. Changing pages or filters clears the selection. Click **Run AI reviews** to preview eligibility, optionally reduce the count, then confirm. Radar queues founders in name order and checks the selection again before starting the batch.

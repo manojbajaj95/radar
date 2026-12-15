@@ -5,6 +5,7 @@
   "license": "UNLICENSED",
   "type": "module",
   "exports": {
+    "./person-tags": "./src/person-tags.ts",
     "./review-batches": "./src/review-batches.ts",
     "./chat-threads": "./src/chat-threads.ts",
     "./migration-files": "./src/migration-files.ts",

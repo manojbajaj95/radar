@@ -1,3 +1,4 @@
+import { ProfileTags } from "@/components/profile-tags";
 import type { PersonLink, PersonStatus } from "@boldcap/domain/person";
 import type { PersonProfile } from "@boldcap/ingestion/people";
 import { personIdentifierUrl, publicPersonIdentifier } from "@boldcap/ingestion/person-identifiers";
@@ -165,6 +166,8 @@ export function PersonProfileDetails({ profile, inChat = false, pipelineStage, r
         <span>Added <ProfileDate value={profile.createdAt} /></span>
         {profile.updatedAt !== profile.createdAt && <span>Updated <ProfileDate value={profile.updatedAt} /></span>}
       </div>
+      <ProfileTags key={profile.id + JSON.stringify(profile.tagOverrides)} personId={profile.id}
+        automatic={profile.autoTags} saved={profile.tagOverrides} />
       {reviewHistory}
       {profile.aliases.length > 0 && (
         <p className="mt-3 text-sm break-words text-muted-foreground">Aliases · {profile.aliases.join(", ")}</p>

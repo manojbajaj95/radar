@@ -12,7 +12,7 @@ import { PipelineStageForm } from "@/components/pipeline-stage-form";
 import { PersonSheet } from "@/components/person-sheet";
 import { RadarShell } from "@/components/radar-shell";
 import { buttonVariants } from "@/components/ui/button";
-import { humanReviewLabels, peopleDateOptions, peopleDateRange, peopleHref, personStatusLabels } from "@/lib/people-filters";
+import { humanReviewLabels, parseTagFilters, peopleDateOptions, peopleDateRange, peopleHref, personStatusLabels } from "@/lib/people-filters";
 import { assertLocalRadarPage, radarDatabasePath } from "@/lib/server/radar-database";
 import { cn } from "@/lib/utils";
 
@@ -37,16 +37,17 @@ export default async function People({ searchParams }: PageProps<"/people">) {
   const status = personStatusSchema.safeParse(filters.status).data;
   const date = peopleDateOptions.find(({ value }) => value === filters.date)?.value ?? "all";
   const humanReview = humanReviewStatusSchema.safeParse(filters.review).data;
-  const selection = { status, date, humanReview };
+  const tags = parseTagFilters(filters);
+  const selection = { status, date, humanReview, tags };
   const dateRange = peopleDateRange(date, new Date());
   const personId = typeof filters.person === "string" ? filters.person : undefined;
   const pageNumber = Number.isSafeInteger(requestedPage) ? requestedPage : 1;
-  const { databaseAvailable, items, page, pageCount, profile, total, humanReviews, pipelineStageChanges } = readPeoplePage(
-    radarDatabasePath(), pageNumber, pageSize, personId, status, dateRange, humanReview,
+  const { databaseAvailable, pendingTags, items, page, pageCount, profile, total, humanReviews, pipelineStageChanges } = readPeoplePage(
+    radarDatabasePath(), pageNumber, pageSize, personId, status, dateRange, humanReview, tags,
   );
   const currentReview = humanReviews[0];
   const reviewStatus = currentReview?.status ?? "needs_review";
-  const filtered = status || dateRange || humanReview;
+  const filtered = status || dateRange || humanReview || Object.keys(tags).length > 0;
   const first = (page - 1) * pageSize + 1;
   const count = new Intl.NumberFormat("en");
 
@@ -58,7 +59,7 @@ export default async function People({ searchParams }: PageProps<"/people">) {
           <p aria-live="polite" aria-atomic="true" className="text-sm text-muted-foreground tabular-nums">{count.format(total)} {total === 1 ? "person" : "people"}</p>
         </header>
 
-        <PeopleFilters filters={selection} statusOptions={statusOptions} />
+        <PeopleFilters key={peopleHref(1, selection)} pendingTags={pendingTags} filters={selection} statusOptions={statusOptions} />
 
         <ReviewBatches key={peopleHref(page, selection) + JSON.stringify(items.map(item => item.id))}
           ids={items.map(item => item.id)} total={total} filters={selection}>

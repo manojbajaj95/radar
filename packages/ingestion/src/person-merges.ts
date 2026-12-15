@@ -84,6 +84,8 @@ export function mergeRadarPeople(path: string, keepId: string, duplicateId: stri
     db.prepare('UPDATE people SET profile_json = ?, summary = ?, notes = ?, updated_at = ? WHERE id = ?').run(
       JSON.stringify(profile), survivor.summary || duplicate.summary, notes || null, now, survivorId,
     );
+    db.prepare('UPDATE people SET tag_overrides = json_patch(?, tag_overrides), auto_tags = NULL WHERE id = ?')
+      .run(duplicate.tag_overrides, survivorId);
     db.prepare('DELETE FROM people WHERE id = ?').run(duplicateId);
     const linked = reconsiderConflicts(db, survivorId);
     return { personId: survivorId, alreadyMerged: false, linked };

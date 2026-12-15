@@ -1,3 +1,4 @@
+import { filterSchema } from "@boldcap/domain/tags";
 import { humanReviewStatusSchema, personStatusSchema } from "@boldcap/domain/person";
 import { controlReviews, previewReviews, queueReviews, reviewProgress } from "@boldcap/ingestion/review-batches";
 import { z } from "zod";
@@ -9,7 +10,7 @@ import { reviewSettings } from "@/lib/server/review-settings";
 
 const selection = z.strictObject({
   filters: z.strictObject({
-    status: personStatusSchema.optional(), humanReview: humanReviewStatusSchema.optional(),
+    tags: filterSchema.optional(), status: personStatusSchema.optional(), humanReview: humanReviewStatusSchema.optional(),
     date: z.enum(["all", "today", "week", "month"]),
   }),
   ids: z.union([z.literal("all"), z.array(z.string().min(1).max(400)).min(1).max(25)]),
@@ -33,7 +34,7 @@ async function handle(request: Request) {
       if ("filters" in input) {
         const { status, date, humanReview } = input.filters;
         const scope: Parameters<typeof previewReviews>[1] = {
-          filters: [status, peopleDateRange(date, new Date()), humanReview],
+          filters: [status, peopleDateRange(date, new Date()), humanReview, true, input.filters.tags],
           ids: input.ids === "all" ? undefined : input.ids,
         };
         if (input.action === "preview") return Response.json(previewReviews(path, scope));

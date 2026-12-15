@@ -1,3 +1,4 @@
+import { groups, options, type Tags } from "@boldcap/domain/tags";
 import type { HumanReviewStatus, PersonStatus } from "@boldcap/domain/person";
 
 export const peopleDateOptions = [
@@ -12,13 +13,14 @@ export type PeopleDateFilter = typeof peopleDateOptions[number]["value"];
 export const humanReviewLabels: Record<HumanReviewStatus, string> = { needs_review: "Needs review", seen: "Seen" };
 export const personStatusLabels: Record<PersonStatus, string> = { new: "New", watch: "Watch", meet: "Meet", pass: "Pass" };
 
-export type PeopleFilterSelection = { status?: PersonStatus; date: PeopleDateFilter; humanReview?: HumanReviewStatus };
+export type PeopleFilterSelection = { tags?: Tags; status?: PersonStatus; date: PeopleDateFilter; humanReview?: HumanReviewStatus };
 
-export function peopleHref(page: number, { status, date, humanReview }: PeopleFilterSelection, personId?: string) {
+export function peopleHref(page: number, { status, date, humanReview, tags }: PeopleFilterSelection, personId?: string) {
   const parameters = new URLSearchParams();
   if (status) parameters.set("status", status);
   if (date !== "all") parameters.set("date", date);
   if (humanReview) parameters.set("review", humanReview);
+  for (const g of groups) for (const v of tags?.[g] ?? []) parameters.append(g, v);
   if (page > 1) parameters.set("page", String(page));
   if (personId) parameters.set("person", personId);
   return parameters.size ? `/people?${parameters}` : "/people";
@@ -39,4 +41,14 @@ export function peopleDateRange(filter: PeopleDateFilter, now: Date) {
   else end.setUTCDate(end.getUTCDate() + (filter === "week" ? 7 : 1));
   const midnight = (day: Date) => new Date(day.getTime() - indiaOffsetMs).toISOString();
   return { from: midnight(start), before: midnight(end) };
+}
+
+export function parseTagFilters(params: Record<string, string | string[] | undefined>) {
+  const tags: Tags = {};
+  for (const g of groups) {
+    const raw = params[g];
+    const selected = options[g].filter(v => Array.isArray(raw) ? raw.includes(v) : raw === v);
+    if (selected.length && (g !== "technical" || selected.length === 1)) tags[g] = selected;
+  }
+  return tags;
 }
