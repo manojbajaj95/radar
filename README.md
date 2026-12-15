@@ -37,7 +37,7 @@ In People, select rows or check the header to select the current page. Choose **
 
 Only New founders with a confirmed LinkedIn, GitHub, ORCID or Hugging Face identifier qualify. Radar skips existing reviews, human stage decisions and active jobs. A saved review sets Meet, Watch or Pass and leaves the human review status alone. The worker checks eligibility again before saving. Failures and clarification requests can be retried from People. Pausing stops new starts and allows running reviews to finish.
 
-The web server processes SQLite review jobs while awake, even after you close the tab. Interrupted jobs become available again after a four-minute lease. Set `RADAR_REVIEW_CONCURRENCY` (default 1, maximum 8) and `RADAR_REVIEW_DAILY_LIMIT` (default 25 starts per UTC day, including retries). Zero disables processing. Each review can incur multiple model and search charges. These limits are separate from Scout enrichment.
+The web server processes SQLite review jobs while awake, even after you close the tab. Interrupted jobs become available again after a four-minute lease. Set `RADAR_REVIEW_CONCURRENCY` (default 1, maximum 8) and `RADAR_REVIEW_DAILY_LIMIT` (default 100 starts per UTC day, including retries). Zero disables processing. Each review can incur multiple model and search charges. These limits are separate from Scout enrichment.
 
 ## Local Scout ingestion
 
