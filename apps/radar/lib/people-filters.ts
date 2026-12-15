@@ -23,3 +23,20 @@ export function peopleHref(page: number, { status, date, humanReview }: PeopleFi
   if (personId) parameters.set("person", personId);
   return parameters.size ? `/people?${parameters}` : "/people";
 }
+
+const indiaOffsetMs = (5 * 60 + 30) * 60_000;
+
+export function peopleDateRange(filter: PeopleDateFilter, now: Date) {
+  if (filter === "all") return undefined;
+
+  // Shift to India time before doing calendar arithmetic with UTC methods.
+  const start = new Date(now.getTime() + indiaOffsetMs);
+  start.setUTCHours(0, 0, 0, 0);
+  if (filter === "week") start.setUTCDate(start.getUTCDate() - (start.getUTCDay() + 6) % 7);
+  if (filter === "month") start.setUTCDate(1);
+  const end = new Date(start);
+  if (filter === "month") end.setUTCMonth(end.getUTCMonth() + 1);
+  else end.setUTCDate(end.getUTCDate() + (filter === "week" ? 7 : 1));
+  const midnight = (day: Date) => new Date(day.getTime() - indiaOffsetMs).toISOString();
+  return { from: midnight(start), before: midnight(end) };
+}

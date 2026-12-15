@@ -53,6 +53,7 @@ if (mode === "add-user" || mode === "promote-admin") {
     stdio: "inherit",
     env: {
       ...process.env,
+      RADAR_REVIEW_WORKER: "1",
       REVIEW_SIGNING_SECRET: process.env.REVIEW_SIGNING_SECRET || randomBytes(32).toString("base64url"),
     },
   });

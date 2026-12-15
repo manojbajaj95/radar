@@ -40,7 +40,7 @@ async function toolResult(run: () => unknown | Promise<unknown>, fallback: strin
   }
 }
 
-export function createResearchMcpServer(database: string) {
+export function createResearchMcpServer(database: string, batchLease?: number) {
   const server = new McpServer({ name: "radar-research", version: "1.0.0" });
   server.registerTool("crm_search_person", {
     description: "Search Radar by exact public profile URLs, with an optional name lookup. A name-only result is a possible namesake. Exact matches include saved Exa enrichment when available.",
@@ -100,7 +100,7 @@ export function createResearchMcpServer(database: string) {
   }, ({ personId, reviewId, brief, evidenceReceipts }) => toolResult(async () => {
     const evidence = await Promise.all(evidenceReceipts.map(async (receipt) =>
       evidenceReceipt.parse(await open<unknown>(receipt, "research-tools", "review-evidence"))));
-    return saveResearchReview(database, personId, reviewId, brief, evidence.flatMap(({ sources }) => sources));
+    return saveResearchReview(database, personId, reviewId, brief, evidence.flatMap(({ sources }) => sources), batchLease);
   }, "Could not save the founder review. Check the Person, evidence receipts, and the recommendation requirements."));
 
   return server;

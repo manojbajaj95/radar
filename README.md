@@ -31,6 +31,14 @@ Use `crm_search_person` to look for a matching Person and saved Exa findings. If
 
 Radar Chat uses the [agent prompt](apps/radar/radar-agent.md) and loads the [founder-review skill](apps/radar/skills/founder-review/SKILL.md) when you start a review.
 
+## Background AI reviews
+
+In People, select rows or check the header to select the current page. Choose **Select all matching founders** to include other pages with the same filters. Changing pages or filters clears the selection. Click **Run AI reviews** to preview eligibility, optionally reduce the count, then confirm. Radar queues founders in name order and checks the selection again before starting the batch.
+
+Only New founders with a confirmed LinkedIn, GitHub, ORCID or Hugging Face identifier qualify. Radar skips existing reviews, human stage decisions and active jobs. A saved review sets Meet, Watch or Pass and leaves the human review status alone. The worker checks eligibility again before saving. Failures and clarification requests can be retried from People. Pausing stops new starts and allows running reviews to finish.
+
+The web server processes SQLite review jobs while awake, even after you close the tab. Interrupted jobs become available again after a four-minute lease. Set `RADAR_REVIEW_CONCURRENCY` (default 1, maximum 8) and `RADAR_REVIEW_DAILY_LIMIT` (default 25 starts per UTC day, including retries). Zero disables processing. Each review can incur multiple model and search charges. These limits are separate from Scout enrichment.
+
 ## Local Scout ingestion
 
 The app starts the Scout worker automatically. Use **Run Scout** in Signals to queue a source and see its progress. If you are running without the app, start `yarn workspace @boldcap/ingestion scout-worker`, enqueue a collection with `yarn workspace @boldcap/ingestion scout-enqueue <source> [option]`, and inspect recent jobs with `yarn workspace @boldcap/ingestion scout-jobs`. Use the same `--db` path for all three commands. The worker runs until stopped, or processes one available job with `--once`.

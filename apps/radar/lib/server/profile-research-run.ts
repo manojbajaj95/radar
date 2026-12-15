@@ -60,6 +60,7 @@ export async function runProfileResearch(
   database: string,
   input: {
     text: string; personId?: string; clarification?: string; reviewId: string; deckText?: string;
+    batchLease?: number;
     chat?: ChatContext;
   },
   requestSignal: AbortSignal,
@@ -75,7 +76,7 @@ export async function runProfileResearch(
   let server: ReturnType<typeof createResearchMcpServer> | undefined;
   let connection: Promise<void> | undefined;
   async function connect() {
-    server = createResearchMcpServer(database);
+    server = createResearchMcpServer(database, input.batchLease);
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     await server.connect(serverTransport);
     await client.connect(clientTransport);
@@ -200,6 +201,7 @@ export async function runProfileResearch(
   }
 
   async function savePerson({ enrichmentId }: { enrichmentId: string | null }) {
+    if (input.batchLease !== undefined) return { message: "Only save the attached founder review." };
     const id = enrichmentId?.trim() || lastEnrichmentId;
     const candidate = id ? enrichments.get(id) : undefined;
     if (!candidate || candidate.enrichment.exaIdentityStatus !== "matched" || !candidate.profiles.length) {
@@ -245,6 +247,7 @@ export async function runProfileResearch(
   }
 
   async function saveBrief({ personId, brief }: { personId: string; brief: z.infer<typeof researchBriefSchema> }) {
+    if (input.batchLease !== undefined && personId !== input.personId) return { message: "Review only the attached Person." };
     const cited = new Set([
       ...brief.profileSummary.flatMap(({ sourceIds }) => sourceIds),
       ...brief.strengths.flatMap(({ sourceIds }) => sourceIds),

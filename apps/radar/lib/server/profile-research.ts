@@ -66,13 +66,13 @@ function decodeSavedResearchReview(row: { personId: string; name: string; profil
   return { person, reviewId, personUrl: `/people?person=${encodeURIComponent(person.id)}#review-${reviewId}`, profile };
 }
 
-export async function saveResearchReview(database: string, personId: string, reviewId: string, brief: ResearchBrief, sources: Source[]) {
+export async function saveResearchReview(database: string, personId: string, reviewId: string, brief: ResearchBrief, sources: Source[], batchLease?: number) {
   const { id, name } = readPersonResearchContext(database, personId);
   const profile = prepareResearchBrief({ id, name }, brief, sources);
   const recommendation = profile.researchBrief?.recommendation;
   const now = new Date().toISOString();
   const review = {
-    id: reviewId,
+    id: reviewId, batchLease,
     pipelineChange: recommendation?.sourceIds.length
       ? { stage: personStatusByAction[recommendation.action], feedback: recommendation.reason }
       : undefined,

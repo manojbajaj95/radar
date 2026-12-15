@@ -275,6 +275,7 @@ export function peopleListQueries(
   const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
   return {
     bindings,
+    where,
     countQuery: `SELECT COUNT(*) AS total FROM people ${where}`,
     pageQuery: `
       SELECT id, name, status, ${humanReviewStatus} AS human_review_status, created_at, (

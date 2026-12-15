@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, ChevronRight, UsersRound } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { ReviewBatches, ReviewCheckbox } from "@/components/review-batches";
 import { HumanReviewForm } from "@/components/human-review-form";
 import { PeopleFilters } from "@/components/people-filters";
 import { PersonProfileDetails, PersonStatusBadge } from "@/components/person-profile-details";
@@ -11,7 +12,7 @@ import { PipelineStageForm } from "@/components/pipeline-stage-form";
 import { PersonSheet } from "@/components/person-sheet";
 import { RadarShell } from "@/components/radar-shell";
 import { buttonVariants } from "@/components/ui/button";
-import { humanReviewLabels, peopleDateOptions, peopleHref, personStatusLabels, type PeopleDateFilter } from "@/lib/people-filters";
+import { humanReviewLabels, peopleDateOptions, peopleDateRange, peopleHref, personStatusLabels } from "@/lib/people-filters";
 import { assertLocalRadarPage, radarDatabasePath } from "@/lib/server/radar-database";
 import { cn } from "@/lib/utils";
 
@@ -26,24 +27,8 @@ const statusOptions = (["new", "all", "meet", "watch", "pass"] as const).map((va
   label: value === "all" ? "All" : personStatusLabels[value],
 }));
 const indiaTimeZone = "Asia/Kolkata";
-const indiaOffsetMs = (5 * 60 + 30) * 60_000;
 const dateDisplay = new Intl.DateTimeFormat("en-IN", { timeZone: indiaTimeZone, dateStyle: "medium" });
 const reviewDateDisplay = new Intl.DateTimeFormat("en-IN", { timeZone: indiaTimeZone, dateStyle: "medium", timeStyle: "short" });
-
-function peopleDateRange(filter: PeopleDateFilter, now: Date) {
-  if (filter === "all") return undefined;
-
-  // Shift to India time before doing calendar arithmetic with UTC methods.
-  const start = new Date(now.getTime() + indiaOffsetMs);
-  start.setUTCHours(0, 0, 0, 0);
-  if (filter === "week") start.setUTCDate(start.getUTCDate() - (start.getUTCDay() + 6) % 7);
-  if (filter === "month") start.setUTCDate(1);
-  const end = new Date(start);
-  if (filter === "month") end.setUTCMonth(end.getUTCMonth() + 1);
-  else end.setUTCDate(end.getUTCDate() + (filter === "week" ? 7 : 1));
-  const midnight = (day: Date) => new Date(day.getTime() - indiaOffsetMs).toISOString();
-  return { from: midnight(start), before: midnight(end) };
-}
 
 export default async function People({ searchParams }: PageProps<"/people">) {
   await assertLocalRadarPage();
@@ -75,6 +60,8 @@ export default async function People({ searchParams }: PageProps<"/people">) {
 
         <PeopleFilters filters={selection} statusOptions={statusOptions} />
 
+        <ReviewBatches key={peopleHref(page, selection) + JSON.stringify(items.map(item => item.id))}
+          ids={items.map(item => item.id)} total={total} filters={selection}>
         {items.length ? (
           <div className="min-w-0 rounded-xl border border-border bg-card">
             <p className="rounded-t-xl border-b border-border px-3 py-2 text-xs text-muted-foreground min-[61rem]:hidden">
@@ -85,7 +72,8 @@ export default async function People({ searchParams }: PageProps<"/people">) {
                 <caption className="sr-only">People saved in Radar</caption>
                 <thead className="border-b border-border bg-muted text-muted-foreground">
                   <tr>
-                    <th scope="col" className="px-3 py-3 font-medium sm:px-5">Name</th>
+                    <th scope="col" className="w-11"><ReviewCheckbox /></th>
+                    <th scope="col" className="px-2 py-3 font-medium">Name</th>
                     <th scope="col" className="w-24 px-2 py-3 font-medium sm:w-32">Pipeline stage</th>
                     <th scope="col" className="whitespace-nowrap px-2 py-3 font-medium">Human review</th>
                     <th scope="col" className="whitespace-nowrap px-2 py-3 font-medium sm:w-36">Date added</th>
@@ -95,13 +83,14 @@ export default async function People({ searchParams }: PageProps<"/people">) {
                 <tbody className="divide-y divide-border">
                   {items.map((person) => (
                     <tr key={person.id} className="hover:bg-muted/60 focus-within:bg-muted/60">
+                      <td><ReviewCheckbox id={person.id} name={person.name} /></td>
                       <th scope="row" className="p-0 text-sm font-medium">
                         <Link
                           id={`person-${person.id}`}
                           href={peopleHref(page, selection, person.id)}
                           scroll={false}
                           prefetch={false}
-                          className="group/profile flex min-h-13 items-center gap-2 px-3 py-2 text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 sm:px-5"
+                          className="group/profile flex min-h-13 items-center gap-2 px-2 py-2 text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2"
                         >
                           <span className="min-w-0 [overflow-wrap:anywhere] underline-offset-4 group-hover/profile:underline">{person.name}</span>
                           <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-primary" />
@@ -154,6 +143,8 @@ export default async function People({ searchParams }: PageProps<"/people">) {
             </Link>
           </section>
         )}
+
+        </ReviewBatches>
 
         {personId && (
           <PersonSheet

@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { personStatusSchema, type Person, type PersonStatus } from "@boldcap/domain/person";
 
 import { migrateRadarDatabase, readRadarDatabase } from "./database.ts";
+import { completeReview } from "./review-batches.ts";
 import { appendPipelineStageChange } from "./people.ts";
 import { identifierOwnerQuery, identifierOwners, profileIdentifiers } from "./person-identifiers.ts";
 
@@ -46,6 +47,7 @@ export function saveFounderReview(path: string, review: {
   approvedBy: string;
 } & ({ person: Person; evidenceUrl: string } | {
   existingPersonOnly: true;
+  batchLease?: number;
   pipelineChange?: { stage: PersonStatus; feedback: string };
 })) {
   mkdirSync(dirname(path), { recursive: true });
@@ -66,6 +68,11 @@ export function saveFounderReview(path: string, review: {
       ? db.prepare("SELECT status FROM people WHERE id = ?").get(review.target.id)
       : undefined;
     if ("existingPersonOnly" in review) {
+      if (review.batchLease !== undefined &&
+          (!review.pipelineChange || review.pipelineChange.stage === "new" ||
+           !completeReview(db, review.id, review.target.id, review.batchLease))) {
+        throw new FounderReviewConflict("The batch review is no longer eligible or lacks a cited stage.");
+      }
       if (review.target.create || !existing) {
         throw new FounderReviewConflict("The selected Person is no longer available. Start a new review.");
       }
