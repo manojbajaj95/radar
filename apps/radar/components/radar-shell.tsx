@@ -11,11 +11,10 @@ const sections = [
   { href: "/people", label: "People", icon: UsersRound },
   { href: "/signals", label: "Signals", icon: Radar },
   { href: "/chat", label: "Chat", icon: MessageSquare },
-  { href: "/settings", label: "Settings", icon: Settings },
 ] as const;
 
 export function RadarShell({ active, children, viewport = false }: {
-  active: typeof sections[number]["href"] | "/settings/scout" | "/feedback" | "/changelog" | "/search";
+  active: typeof sections[number]["href"] | "/settings" | "/settings/scout" | "/settings/rubrics" | "/feedback" | "/changelog" | "/search";
   children: ReactNode;
   viewport?: boolean;
 }) {
@@ -32,12 +31,12 @@ export function RadarShell({ active, children, viewport = false }: {
           <RadarSearch />
         </div>
         <div className="mt-1 flex items-center gap-1 md:mt-5 md:flex-1 md:flex-col md:items-stretch md:gap-4">
-          <nav aria-label="Main navigation" className="grid min-w-0 flex-1 grid-cols-4 gap-0.5 md:flex md:flex-col md:gap-1">
+          <nav aria-label="Main navigation" className="grid min-w-0 flex-1 grid-cols-3 gap-0.5 md:flex md:flex-col md:gap-1">
             {sections.map(({ href, label, icon: Icon }) => (
               <Link
                 key={href}
                 href={href}
-                aria-current={active === href ? "page" : href === "/settings" && active === "/settings/scout" ? "location" : undefined}
+                aria-current={active === href ? "page" : undefined}
                 className={cn(buttonVariants({ variant: "ghost" }), "h-12 min-w-0 flex-col gap-0.5 px-0 text-xs hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:z-10 aria-[current]:border-sidebar-border aria-[current]:bg-sidebar-accent aria-[current]:text-sidebar-primary md:h-11 md:flex-row md:justify-start md:gap-2.5 md:px-2.5 md:text-sm")}
               >
                 <Icon aria-hidden="true" />
@@ -46,6 +45,15 @@ export function RadarShell({ active, children, viewport = false }: {
             ))}
           </nav>
           <div className="flex shrink-0 gap-0.5 border-l border-sidebar-border pl-1 md:flex-col md:gap-1 md:border-t md:border-l-0 md:pt-3 md:pl-0">
+            <Link
+              href="/settings"
+              aria-current={active === "/settings" ? "page" : active === "/settings/scout" || active === "/settings/rubrics" ? "location" : undefined}
+              title="Settings"
+              className={cn(buttonVariants({ variant: "ghost" }), "size-11 px-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground aria-[current]:border-sidebar-border aria-[current]:bg-sidebar-accent aria-[current]:text-sidebar-primary md:w-full md:justify-start md:gap-2.5 md:px-2.5")}
+            >
+              <Settings aria-hidden="true" />
+              <span className="sr-only md:not-sr-only">Settings</span>
+            </Link>
             <Link
               href="/feedback"
               aria-current={active === "/feedback" ? "page" : undefined}

@@ -1,4 +1,4 @@
-import { ChevronRight, Download, Radar, Users } from "lucide-react";
+import { ChevronRight, ClipboardCheck, Download, Radar, Users } from "lucide-react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
@@ -34,6 +34,14 @@ export default async function Settings() {
           <div className="min-w-0 flex-1">
             <h2 className="font-heading text-xl">Scout</h2>
             <p className="mt-1 text-sm text-muted-foreground">View discovery sources and their run options.</p>
+          </div>
+          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-primary" />
+        </Link>
+        <Link href="/settings/rubrics" className="mt-5 flex items-center gap-4 rounded-xl border border-border bg-card p-4 hover:bg-muted focus-visible:outline-2 sm:px-5">
+          <ClipboardCheck aria-hidden="true" className="size-5 shrink-0 text-primary" />
+          <div className="min-w-0 flex-1">
+            <h2 className="font-heading text-xl">Evaluation rubrics</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Inspect the Founder review skill and Meet, Watch, and Pass criteria used by Radar.</p>
           </div>
           <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-primary" />
         </Link>
