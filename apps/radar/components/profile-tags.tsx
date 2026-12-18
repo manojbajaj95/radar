@@ -1,6 +1,6 @@
 "use client";
 
-import { domainTree, exclusive, groups, options, single, tagLabels, type Group, type Tags } from "@boldcap/domain/tags";
+import { domainTree, exclusive, groups, options, required, single, tagLabels, type Group, type Tags } from "@boldcap/domain/tags";
 import { ChevronDown } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
@@ -42,7 +42,7 @@ export function TagPicker({
   return (
     <div className="divide-y divide-border text-sm">
       {groups
-        .filter((group) => editing || group !== "technical")
+        .filter((group) => editing || !required(group))
         .map((group) => {
           const selected = value[group] ?? automatic?.[group] ?? [];
           const visible =
@@ -99,7 +99,7 @@ export function TagPicker({
                   );
                 })}
               </div>
-              {editing && single(group) && group !== "technical" && selected.length > 0 && (
+              {editing && single(group) && !required(group) && selected.length > 0 && (
                 <Button type="button" variant="link" className="mb-2 min-h-10" onClick={() => update(group, [])}>
                   Remove tag
                 </Button>

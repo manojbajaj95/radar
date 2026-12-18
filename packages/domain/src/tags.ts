@@ -93,6 +93,7 @@ export const tagLabels = {
   founder: "Founder history",
   career: "Career stage",
   technical: "Technical background",
+  origin: "Indian origin",
   domains: "Domain",
 };
 export type Group = keyof typeof tagLabels;
@@ -113,22 +114,25 @@ export const options: Record<Group, string[]> = {
     "Founder",
   ],
   technical: ["Technical", "Non-technical"],
+  origin: ["Indian", "Other"],
   domains: [...Object.entries(domainTree).flatMap(([parent, children]) => [parent, ...children]), "Other"],
 };
-export const single = (group: Group) => ["geography", "education", "career", "technical"].includes(group);
+export const single = (group: Group) => ["geography", "education", "career", "technical", "origin"].includes(group);
+export const required = (group: Group) => ["technical", "origin"].includes(group);
 export const exclusive = (value: string) => ["Other", "None of these"].includes(value);
 const tagsSchema = z
   .partialRecord(z.enum(groups), z.array(z.string()).max(150))
   .refine((tags) => groups.every((g) => tags[g]?.every((v) => options[g].includes(v)) ?? true));
 export type Tags = z.infer<typeof tagsSchema>;
-export const filterSchema = tagsSchema.refine(
-  (tags) => groups.every((g) => !tags[g] || tags[g].length > 0) && (tags.technical?.length ?? 0) <= 1,
+export const filterSchema = tagsSchema.refine((tags) =>
+  groups.every((g) => (!tags[g] || tags[g].length > 0) && (!required(g) || (tags[g]?.length ?? 0) <= 1)),
 );
 export const decisionsSchema = tagsSchema.refine(
   (tags) =>
-    (!tags.technical || tags.technical.length === 1) &&
     groups.every((g) => {
-      const values = tags[g] ?? [];
+      const values = tags[g];
+      if (!values) return true;
+      if (required(g)) return values.length === 1;
       return values.length < 2 || (!single(g) && !values.some(exclusive) && new Set(values).size === values.length);
     }) &&
     (!tags.founder?.includes("Previous exit") || tags.founder.includes("Previous founder")),

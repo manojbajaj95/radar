@@ -1,4 +1,4 @@
-import { decisionsSchema, domainTree, groups, options, single, type Tags } from "@boldcap/domain/tags";
+import { decisionsSchema, domainTree, groups, options, required, single, type Tags } from "@boldcap/domain/tags";
 import { z } from "zod";
 
 const questions: Record<string, { type: string; instructions: string; criteria?: Record<string, string> }> = {};
@@ -9,6 +9,8 @@ const guidance: Record<string, string> = {
     "Highest institution tier attended for a degree? Tier 1 includes IITs, IISc, BITS Pilani, IIIT Hyderabad, ISI, Stanford, MIT, Georgia Tech, Berkeley, CMU, Oxford, Cambridge, ETH Zurich and comparable top universities. Other requires documented attendance elsewhere. Ignore employment.",
   technical:
     "Does this person have a hands-on technical background? Choose Technical for present or past engineering, programming, hardware design or technical research, even if now in management. Choose Non-technical for a business background such as sales, marketing or operations. Select the closest match based on the work described.",
+  origin:
+    "Is this person of Indian origin or background? Choose Indian if their name, education in India, work history in India, or stated background indicates Indian origin or diaspora, regardless of current location. Choose Other otherwise. Select the closest match based on the profile.",
   career:
     "Current career stage based on explicit title or seniority? Prefer current founder over executive and doctoral researcher over student. Do not guess from publications.",
 };
@@ -26,10 +28,10 @@ const binary = [...options.experience, ...options.founder, ...options.domains];
 for (const g of groups.filter(single)) {
   questions[g] = {
     type: "choice",
-    instructions: guidance[g] + (g === "technical" ? "" : " Skip if evidence is missing or ambiguous."),
+    instructions: guidance[g] + (required(g) ? "" : " Skip if evidence is missing or ambiguous."),
     criteria: {
       ...Object.fromEntries(options[g].map((v, i) => ["v" + i, v])),
-      ...(g !== "technical" ? { skip: "Insufficient evidence" } : {}),
+      ...(!required(g) ? { skip: "Insufficient evidence" } : {}),
     },
   };
 }
@@ -61,10 +63,10 @@ export async function classify(state: string, key: string, model = "perplexity/p
   const tags: Tags = {};
   for (const g of groups.filter(single)) {
     const a = choice.parse(answers[g]);
-    if (g !== "technical" && a.choice === "skip") continue;
+    if (!required(g) && a.choice === "skip") continue;
     const index = options[g].findIndex((_, i) => "v" + i === a.choice);
     if (index < 0 || a.probabilities[a.choice] === undefined) throw new Error("Invalid Decider choice");
-    if (g === "technical" || a.probabilities[a.choice] >= 0.65) tags[g] = [options[g][index]];
+    if (required(g) || a.probabilities[a.choice] >= 0.65) tags[g] = [options[g][index]];
   }
   const scores = new Map(binary.map((v, i) => [v, yes.parse(answers["tag" + i]).noul]));
   const supported = (v: string) => (scores.get(v) ?? 0) >= (options.domains.includes(v) ? 0.88 : 0.9);

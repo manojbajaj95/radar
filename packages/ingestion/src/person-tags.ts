@@ -45,31 +45,31 @@ function context(db: DatabaseSync, id: string) {
     )
     .all(id)
     .map((s) => s.title);
-  return JSON.stringify(
-    {
-      summary: row.summary,
-      findings,
-      education: profile.education.map(({ institution, degree, status, endYear }) => ({
-        institution,
-        degree,
-        status,
-        endYear,
-      })),
-      employment: profile.companyAffiliations.map(({ organizationName, title, status, startYear, endYear }) => ({
-        organizationName,
-        title,
-        status,
-        startYear,
-        endYear,
-      })),
-      authoredWorkAndContributions: work,
-    },
-    (_, value) => {
-      if (Array.isArray(value)) return value.length ? value.slice(0, 12) : undefined;
-      if (typeof value === "string") return value.slice(0, 1000);
-      return value ?? undefined;
-    },
-  );
+  const serialize = (value: unknown) =>
+    JSON.stringify(value, (_, item) => {
+      if (Array.isArray(item)) return item.length ? item.slice(0, 12) : undefined;
+      if (typeof item === "string") return item.slice(0, 1000);
+      return item ?? undefined;
+    });
+  const evidence = {
+    summary: row.summary,
+    findings,
+    education: profile.education.map(({ institution, degree, status, endYear }) => ({
+      institution,
+      degree,
+      status,
+      endYear,
+    })),
+    employment: profile.companyAffiliations.map(({ organizationName, title, status, startYear, endYear }) => ({
+      organizationName,
+      title,
+      status,
+      startYear,
+      endYear,
+    })),
+    authoredWorkAndContributions: work,
+  };
+  return serialize(evidence) === "{}" ? "{}" : serialize({ name: row.name, ...evidence });
 }
 
 export async function tagNextPerson(path: string, key: string, skip: string[] = []) {

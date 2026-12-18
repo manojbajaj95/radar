@@ -28,9 +28,12 @@ export function PeopleFilters({
   const [selection, setSelection] = useOptimistic(filters);
 
   const [draft, setDraft] = useState(filters.tags ?? {});
-  const { technical, ...otherTags } = filters.tags ?? {};
+  const { technical, origin, ...otherTags } = filters.tags ?? {};
   const active = Object.values(otherTags).flat();
-  const keepTechnical = technical ? { technical } : {};
+  const keepTopLevel = {
+    ...(technical ? { technical } : {}),
+    ...(origin ? { origin } : {}),
+  };
   const [expanded, setExpanded] = useState(false);
 
   function apply(next: PeopleFilterSelection) {
@@ -38,6 +41,13 @@ export function PeopleFilters({
       setSelection(next);
       router.push(peopleHref(1, next), { scroll: false });
     });
+  }
+
+  function setTopLevel(group: "technical" | "origin", value: string) {
+    const nextTags = { ...(selection.tags ?? {}) };
+    if (value === "All") delete nextTags[group];
+    else nextTags[group] = [value];
+    apply({ ...selection, tags: nextTags });
   }
 
   return (
@@ -67,9 +77,13 @@ export function PeopleFilters({
           label="Technical background"
           options={["All", ...options.technical].map((value) => ({ value, label: value }))}
           value={selection.tags?.technical?.[0] ?? "All"}
-          onChange={(value) =>
-            apply({ ...selection, tags: value === "All" ? otherTags : { ...otherTags, technical: [value] } })
-          }
+          onChange={(value) => setTopLevel("technical", value)}
+        />
+        <PeopleSelect
+          label="Indian origin"
+          options={["All", ...options.origin].map((value) => ({ value, label: value }))}
+          value={selection.tags?.origin?.[0] ?? "All"}
+          onChange={(value) => setTopLevel("origin", value)}
         />
         <Button
           variant="outline"
@@ -96,13 +110,13 @@ export function PeopleFilters({
             >
               Apply filters
             </Button>
-            <Button variant="ghost" className="min-h-11" onClick={() => setDraft(keepTechnical)}>
+            <Button variant="ghost" className="min-h-11" onClick={() => setDraft(keepTopLevel)}>
               Clear tags
             </Button>
           </div>
         </div>
       )}
-      {pendingTags > 0 && (expanded || technical || active.length > 0) && (
+      {pendingTags > 0 && (expanded || technical || origin || active.length > 0) && (
         <p className="mt-2 text-sm text-muted-foreground" role="status">
           Automatic tags pending for {pendingTags.toLocaleString("en")} {pendingTags === 1 ? "profile" : "profiles"}{" "}
           across People.
@@ -111,7 +125,7 @@ export function PeopleFilters({
       {!expanded && active.length > 0 && (
         <div className="mt-2 flex flex-wrap items-center gap-x-3 text-sm">
           <span>{active.join(" · ")}</span>
-          <Button variant="link" onClick={() => apply({ ...selection, tags: keepTechnical })}>
+          <Button variant="link" onClick={() => apply({ ...selection, tags: keepTopLevel })}>
             Clear tags
           </Button>
         </div>

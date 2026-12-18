@@ -1,4 +1,4 @@
-import { groups, options, type Tags } from "@boldcap/domain/tags";
+import { groups, options, required, type Tags } from "@boldcap/domain/tags";
 import type { HumanReviewStatus, PersonStatus } from "@boldcap/domain/person";
 
 export const peopleDateOptions = [
@@ -48,7 +48,7 @@ export function parseTagFilters(params: Record<string, string | string[] | undef
   for (const g of groups) {
     const raw = params[g];
     const selected = options[g].filter(v => Array.isArray(raw) ? raw.includes(v) : raw === v);
-    if (selected.length && (g !== "technical" || selected.length === 1)) tags[g] = selected;
+    if (selected.length && (!required(g) || selected.length === 1)) tags[g] = selected;
   }
   return tags;
 }
