@@ -22,6 +22,8 @@ type PersonListItem = {
 };
 
 export type PeopleDateRange = { from: string; before: string };
+export const peopleSortSchema = z.enum(["newest", "meet_first", "recent_signal", "signals", "name"]);
+export type PeopleSort = z.infer<typeof peopleSortSchema>;
 
 const humanReviewSchemaVersion = 14;
 const pipelineStageSchemaVersion = 15;
@@ -257,8 +259,24 @@ export function personProfileFromRows(
   };
 }
 
+function peopleOrderBy(sort: PeopleSort) {
+  switch (sort) {
+    case "meet_first":
+      return "CASE status WHEN 'meet' THEN 0 WHEN 'watch' THEN 1 WHEN 'new' THEN 2 ELSE 3 END, created_at DESC, name COLLATE NOCASE, id";
+    case "recent_signal":
+      return "latest_signal_at IS NULL, latest_signal_at DESC, created_at DESC, id";
+    case "signals":
+      return "signal_count DESC, created_at DESC, name COLLATE NOCASE, id";
+    case "name":
+      return "name COLLATE NOCASE, id";
+    default:
+      return "created_at DESC, name COLLATE NOCASE, id";
+  }
+}
+
 export function peopleListQueries(
   status?: PersonStatus, dateRange?: PeopleDateRange, humanReview?: HumanReviewStatus, hasHumanReviews = true, tags?: Tags, hasTags = true,
+  sort: PeopleSort = "newest",
 ) {
   const conditions: string[] = [];
   const bindings: string[] = [];
@@ -289,6 +307,13 @@ export function peopleListQueries(
     bindings.push("$." + group, JSON.stringify(group === "domains" ? expandDomains(values) : values));
   }
   const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+  const latestSignal = sort === "recent_signal"
+    ? `, (
+        SELECT MAX(COALESCE(signals.occurred_at, signal_people.first_seen_at))
+        FROM signal_people JOIN signals ON signals.url = signal_people.signal_url
+        WHERE signal_people.person_id = people.id
+      ) AS latest_signal_at`
+    : "";
   return {
     bindings,
     where,
@@ -296,10 +321,10 @@ export function peopleListQueries(
     pageQuery: `
       SELECT id, name, status, ${humanReviewStatus} AS human_review_status, created_at, (
         SELECT COUNT(DISTINCT signal_url) FROM signal_people WHERE person_id = people.id
-      ) AS signal_count
+      ) AS signal_count${latestSignal}
       FROM people
       ${where}
-      ORDER BY name COLLATE NOCASE, id
+      ORDER BY ${peopleOrderBy(sort)}
       LIMIT ? OFFSET ?
     `,
   };
@@ -326,7 +351,7 @@ export function readPersonProfileForReview(path: string, personId: string, revie
 
 export function readPeoplePage(
   path: string, requestedPage: number, pageSize: number, personId?: string, status?: PersonStatus, dateRange?: PeopleDateRange,
-  humanReview?: HumanReviewStatus, tags?: Tags,
+  humanReview?: HumanReviewStatus, tags?: Tags, sort: PeopleSort = "newest",
 ): {
   databaseAvailable: boolean;
   pendingTags: number;
@@ -343,7 +368,7 @@ export function readPeoplePage(
   }
   return readRadarDatabase(path, (db, version) => {
     const hasHumanReviews = version >= humanReviewSchemaVersion;
-    const { bindings, countQuery, pageQuery } = peopleListQueries(status, dateRange, humanReview, hasHumanReviews, tags, version >= 18);
+    const { bindings, countQuery, pageQuery } = peopleListQueries(status, dateRange, humanReview, hasHumanReviews, tags, version >= 18, sort);
     const total = Number(db.prepare(countQuery).get(...bindings)?.total);
     const pageCount = Math.max(1, Math.ceil(total / pageSize));
     const page = Math.min(requestedPage, pageCount);

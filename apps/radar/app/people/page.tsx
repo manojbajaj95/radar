@@ -12,7 +12,7 @@ import { PipelineStageForm } from "@/components/pipeline-stage-form";
 import { PersonSheet } from "@/components/person-sheet";
 import { RadarShell } from "@/components/radar-shell";
 import { buttonVariants } from "@/components/ui/button";
-import { humanReviewLabels, parseTagFilters, peopleDateOptions, peopleDateRange, peopleHref, personStatusLabels } from "@/lib/people-filters";
+import { humanReviewLabels, parseTagFilters, peopleDateOptions, peopleDateRange, peopleHref, peopleSortOptions, personStatusLabels } from "@/lib/people-filters";
 import { assertLocalRadarPage, radarDatabasePath } from "@/lib/server/radar-database";
 import { cn } from "@/lib/utils";
 
@@ -36,14 +36,15 @@ export default async function People({ searchParams }: PageProps<"/people">) {
   const requestedPage = typeof filters.page === "string" && /^[1-9]\d*$/.test(filters.page) ? Number(filters.page) : 1;
   const status = personStatusSchema.safeParse(filters.status).data;
   const date = peopleDateOptions.find(({ value }) => value === filters.date)?.value ?? "all";
+  const sort = peopleSortOptions.find(({ value }) => value === filters.sort)?.value ?? "newest";
   const humanReview = humanReviewStatusSchema.safeParse(filters.review).data;
   const tags = parseTagFilters(filters);
-  const selection = { status, date, humanReview, tags };
+  const selection = { status, date, humanReview, tags, sort };
   const dateRange = peopleDateRange(date, new Date());
   const personId = typeof filters.person === "string" ? filters.person : undefined;
   const pageNumber = Number.isSafeInteger(requestedPage) ? requestedPage : 1;
   const { databaseAvailable, pendingTags, items, page, pageCount, profile, total, humanReviews, pipelineStageChanges } = readPeoplePage(
-    radarDatabasePath(), pageNumber, pageSize, personId, status, dateRange, humanReview, tags,
+    radarDatabasePath(), pageNumber, pageSize, personId, status, dateRange, humanReview, tags, sort,
   );
   const currentReview = humanReviews[0];
   const reviewStatus = currentReview?.status ?? "needs_review";

@@ -12,18 +12,20 @@ import { scoutReviewQueue } from "./scout-ingestion.ts";
 import { collectScoutRun, resolveRun } from "./scout-run.ts";
 import { setTimeout as delay } from "node:timers/promises";
 import { listScoutJobs, requeueFailedScoutJob } from "./scout-jobs.ts";
-import { backfillHuggingFaceClaims, processScoutJob, queueScoutBackfill, queueScoutCollection, queueScoutObservations } from "./scout-worker.ts";
+import { backfillHuggingFaceClaims, canLinkObservationWithoutResearch, processScoutJob, queueScoutBackfill, queueScoutCollection, queueScoutObservations } from "./scout-worker.ts";
 import { queueDailyScout } from "./scout-schedule.ts";
 import { startTagWorker } from "./person-tags.ts";
 import { mergeRadarPeople } from "./person-merges.ts";
 import { runScoutFollowUp } from "./scout-follow-up.ts";
 import { previewScoutEnrichment, readHuggingFaceEdition } from "./scout-enrichment.ts";
 import { enrichmentBatchSchema, reviewedProfileLinksSchema, saveScoutEnrichment } from "./scout-enrichment-store.ts";
+import { classifyIndianOriginBatch, defaultScoutTriageModel, runScoutTriage, scoutTriageBatchSize, triageQueuedScoutJobs } from "./scout-triage.ts";
 
 const usage = `Usage:
   yarn workspace @boldcap/ingestion scout-run <source> [option] [--db path]
   yarn workspace @boldcap/ingestion scout-enqueue <source> [option] [--db path]
   yarn workspace @boldcap/ingestion scout-worker [--once] [--db path]
+  yarn workspace @boldcap/ingestion scout-triage [--limit 40] [--dry-run] [--db path]
   yarn workspace @boldcap/ingestion scout-jobs [--db path]
   yarn workspace @boldcap/ingestion scout-backfill [--limit 100] [--db path]
   yarn workspace @boldcap/ingestion scout-hf-claims <date> [--limit 3] [--db path]
@@ -49,15 +51,30 @@ async function readPipedInput() {
   return chunks.join("");
 }
 
-function configuredExaKey() {
+function loadRepoEnv() {
   const envFile = fileURLToPath(new URL("../../../.env.local", import.meta.url));
   if (existsSync(envFile)) loadEnvFile(envFile);
+}
+
+function configuredExaKey() {
+  loadRepoEnv();
   return process.env.EXA_API_KEY?.trim();
+}
+
+function configuredOpenRouterKey() {
+  loadRepoEnv();
+  return process.env.OPENROUTER_KEY?.trim() || process.env.OPENROUTER_API_KEY?.trim();
 }
 
 function exaKey() {
   const apiKey = configuredExaKey();
   if (!apiKey) throw new Error("Set EXA_API_KEY in the repository .env.local or the shell environment.");
+  return apiKey;
+}
+
+function openRouterKey() {
+  const apiKey = configuredOpenRouterKey();
+  if (!apiKey) throw new Error("Set OPENROUTER_KEY or OPENROUTER_API_KEY in the repository .env.local or the shell environment.");
   return apiKey;
 }
 
@@ -74,7 +91,8 @@ try {
   const db = values.db ? resolve(cwd, values.db) : resolve(root, process.env.RADAR_DB_PATH || ".local/radar.sqlite");
 
   if (values.seed && action !== "link-icml-authors") throw new Error("--seed is available only with link-icml-authors.");
-  if ((values["dry-run"] || values.retry) && action !== "follow-up") throw new Error("Use --dry-run and --retry with follow-up.");
+  if (values["dry-run"] && action !== "follow-up" && action !== "scout-triage") throw new Error("Use --dry-run with follow-up or scout-triage.");
+  if (values.retry && action !== "follow-up") throw new Error("Use --retry with follow-up.");
   if (values.once && action !== "scout-worker") throw new Error("Use --once with scout-worker.");
   if (values.evidence && action !== "merge-people") throw new Error("Use --evidence with merge-people.");
   if (values.help) {
@@ -95,6 +113,18 @@ try {
     console.log(JSON.stringify({ id: positionals[0], status: "queued" }));
   } else if (action === "merge-people" && positionals.length === 2 && values.evidence && !values.limit && !values.signal && !values.edition && !values.reviewed) {
     console.log(JSON.stringify(mergeRadarPeople(db, positionals[0], positionals[1], values.evidence), null, 2));
+  } else if (action === "scout-triage" && !positionals.length && !values.signal && !values.edition && !values.reviewed) {
+    const limit = Number(values.limit ?? scoutTriageBatchSize);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) throw new Error("The triage limit must be 1–200.");
+    const key = openRouterKey();
+    const model = process.env.RADAR_SCOUT_TRIAGE_MODEL?.trim() || defaultScoutTriageModel;
+    const report = await runScoutTriage(db, {
+      limit,
+      dryRun: values["dry-run"],
+      classify: (candidates) => classifyIndianOriginBatch(candidates, key, model),
+      canLinkWithoutResearch: canLinkObservationWithoutResearch,
+    });
+    console.log(JSON.stringify({ db, ...report }, null, 2));
   } else if (action === "scout-worker" && !positionals.length && !values.limit && !values.signal && !values.edition && !values.reviewed) {
     const apiKey = configuredExaKey();
     const dailyResearchLimit = Number(process.env.RADAR_SCOUT_EXA_DAILY_LIMIT ?? 100);
@@ -102,12 +132,18 @@ try {
       throw new Error("RADAR_SCOUT_EXA_DAILY_LIMIT must be a nonnegative integer.");
     }
     if (!apiKey) console.error("EXA_API_KEY is unset. Collection can run while new enrichment waits.");
+    const triageEnabled = process.env.RADAR_SCOUT_TRIAGE !== "0";
+    const triageModel = process.env.RADAR_SCOUT_TRIAGE_MODEL?.trim() || defaultScoutTriageModel;
     const scheduled = process.env.RADAR_SCOUT_SCHEDULE === "1";
     let scheduledDay = "";
     let nextBackfill = 0;
+    let nextTriageAt = 0;
     let stopping = false;
     for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => { stopping = true; });
-    const tagKey = process.env.OPENROUTER_KEY?.trim() || process.env.OPENROUTER_API_KEY?.trim();
+    const tagKey = configuredOpenRouterKey();
+    if (triageEnabled && !tagKey) {
+      console.error("OPENROUTER_KEY is unset. Paid Scout enrichment waits for triage (set RADAR_SCOUT_TRIAGE=0 to bypass).");
+    }
     if (!values.once && tagKey && process.env.RADAR_TAG_WORKER !== "0") startTagWorker(db, tagKey, () => stopping);
     while (!stopping) {
       const now = new Date();
@@ -120,10 +156,27 @@ try {
         queueScoutBackfill(db, dailyResearchLimit, true);
         nextBackfill = now.getTime() + 15 * 60_000;
       }
+      if (triageEnabled && tagKey && now.getTime() >= nextTriageAt) {
+        try {
+          const triaged = await triageQueuedScoutJobs(db, {
+            classify: (candidates) => classifyIndianOriginBatch(candidates, tagKey, triageModel),
+            canLinkWithoutResearch: canLinkObservationWithoutResearch,
+          });
+          if (triaged.examined) {
+            console.log(JSON.stringify({ kind: "triage", ...triaged }));
+            nextTriageAt = Date.now() + 7_500;
+          }
+        } catch (error) {
+          const reason = error instanceof Error && /^Decider HTTP \d+$/.test(error.message) ? error.message : "Scout triage failed";
+          console.error(reason + ". Retrying triage later.");
+          nextTriageAt = Date.now() + (reason.endsWith("429") ? 300_000 : 60_000);
+        }
+      }
       const result = await processScoutJob(db, {
         collect: (source, option) => collectScoutRun(resolveRun(source, option), root),
         research: apiKey ? (input) => researchScoutAuthor(input, apiKey) : undefined,
         dailyResearchLimit,
+        requireTriage: triageEnabled,
       });
       if (result) console.log(JSON.stringify(result));
       if (values.once) break;

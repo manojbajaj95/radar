@@ -1,5 +1,6 @@
 import { filterSchema } from "@boldcap/domain/tags";
 import { humanReviewStatusSchema, personStatusSchema } from "@boldcap/domain/person";
+import { peopleSortSchema } from "@boldcap/ingestion/people";
 import { controlReviews, previewReviews, queueReviews, reviewProgress } from "@boldcap/ingestion/review-batches";
 import { z } from "zod";
 import { peopleDateRange } from "@/lib/people-filters";
@@ -12,6 +13,7 @@ const selection = z.strictObject({
   filters: z.strictObject({
     tags: filterSchema.optional(), status: personStatusSchema.optional(), humanReview: humanReviewStatusSchema.optional(),
     date: z.enum(["all", "today", "week", "month"]),
+    sort: peopleSortSchema.optional(),
   }),
   ids: z.union([z.literal("all"), z.array(z.string().min(1).max(400)).min(1).max(25)]),
 });

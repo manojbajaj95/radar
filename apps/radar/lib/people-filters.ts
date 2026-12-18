@@ -10,16 +10,33 @@ export const peopleDateOptions = [
 
 export type PeopleDateFilter = typeof peopleDateOptions[number]["value"];
 
+export const peopleSortOptions = [
+  { value: "newest", label: "Newest added" },
+  { value: "meet_first", label: "Meet first" },
+  { value: "recent_signal", label: "Recent signal" },
+  { value: "signals", label: "Most signals" },
+  { value: "name", label: "Name (A–Z)" },
+] as const;
+
+export type PeopleSortFilter = typeof peopleSortOptions[number]["value"];
+
 export const humanReviewLabels: Record<HumanReviewStatus, string> = { needs_review: "Needs review", seen: "Seen" };
 export const personStatusLabels: Record<PersonStatus, string> = { new: "New", watch: "Watch", meet: "Meet", pass: "Pass" };
 
-export type PeopleFilterSelection = { tags?: Tags; status?: PersonStatus; date: PeopleDateFilter; humanReview?: HumanReviewStatus };
+export type PeopleFilterSelection = {
+  tags?: Tags;
+  status?: PersonStatus;
+  date: PeopleDateFilter;
+  humanReview?: HumanReviewStatus;
+  sort?: PeopleSortFilter;
+};
 
-export function peopleHref(page: number, { status, date, humanReview, tags }: PeopleFilterSelection, personId?: string) {
+export function peopleHref(page: number, { status, date, humanReview, tags, sort }: PeopleFilterSelection, personId?: string) {
   const parameters = new URLSearchParams();
   if (status) parameters.set("status", status);
   if (date !== "all") parameters.set("date", date);
   if (humanReview) parameters.set("review", humanReview);
+  if (sort && sort !== "newest") parameters.set("sort", sort);
   for (const g of groups) for (const v of tags?.[g] ?? []) parameters.append(g, v);
   if (page > 1) parameters.set("page", String(page));
   if (personId) parameters.set("person", personId);

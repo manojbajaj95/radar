@@ -8,7 +8,7 @@ import { TagPicker } from "@/components/profile-tags";
 import { startTransition, useOptimistic, useState } from "react";
 
 import { PeopleSelect } from "@/components/people-select";
-import { humanReviewLabels, peopleDateOptions, peopleHref, type PeopleFilterSelection } from "@/lib/people-filters";
+import { humanReviewLabels, peopleDateOptions, peopleHref, peopleSortOptions, type PeopleFilterSelection } from "@/lib/people-filters";
 
 const reviewOptions = [
   { value: "all" as const, label: "All" },
@@ -84,6 +84,12 @@ export function PeopleFilters({
           options={["All", ...options.origin].map((value) => ({ value, label: value }))}
           value={selection.tags?.origin?.[0] ?? "All"}
           onChange={(value) => setTopLevel("origin", value)}
+        />
+        <PeopleSelect
+          label="Sort by"
+          options={peopleSortOptions}
+          value={selection.sort ?? "newest"}
+          onChange={(sort) => apply({ ...selection, sort })}
         />
         <Button
           variant="outline"

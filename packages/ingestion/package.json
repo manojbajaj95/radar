@@ -19,6 +19,7 @@
     "./scout-ingestion": "./src/scout-ingestion.ts",
     "./scout-jobs": "./src/scout-jobs.ts",
     "./scout-worker": "./src/scout-worker.ts",
+    "./scout-triage": "./src/scout-triage.ts",
     "./scout-run": "./src/scout-run.ts",
     "./scout-schedule": "./src/scout-schedule.ts"
   },
@@ -27,6 +28,7 @@
     "scout-run": "node src/cli.ts scout-run",
     "scout-enqueue": "node src/cli.ts scout-enqueue",
     "scout-worker": "node src/cli.ts scout-worker",
+    "scout-triage": "node src/cli.ts scout-triage",
     "scout-jobs": "node src/cli.ts scout-jobs",
     "scout-backfill": "node src/cli.ts scout-backfill",
     "scout-hf-claims": "node src/cli.ts scout-hf-claims",

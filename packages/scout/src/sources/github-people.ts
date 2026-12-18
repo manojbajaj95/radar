@@ -7,6 +7,8 @@ const userDetails = z.object({
   type: z.literal('User'),
   login: z.string(),
   name: z.string().nullish(),
+  company: z.string().nullish(),
+  location: z.string().nullish(),
   twitter_username: z.string().nullish(),
   blog: z.string().nullish(),
 });
@@ -37,6 +39,10 @@ export function githubPeople(headers: Headers, signal?: AbortSignal) {
       person.aliases = [login];
       addProfile(person, 'github', url, url);
     }
+    const company = user?.company?.trim().replace(/^@(?=[a-z\d-]+$)/i, '');
+    if (company) person.companyAffiliations = [{ organizationName: company, status: 'unknown', evidenceUrls: [url] }];
+    const location = user?.location?.trim();
+    if (location) person.location = location;
     if (user?.blog) addPublicProfile(person, user.blog, url);
     if (user?.twitter_username && /^[a-z\d_]{1,15}$/i.test(user.twitter_username)) {
       addProfile(person, 'x', `https://x.com/${user.twitter_username}`, url);

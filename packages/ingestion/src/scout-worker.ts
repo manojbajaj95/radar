@@ -9,11 +9,12 @@ import { pausedScoutSources, scoutPaused } from "@boldcap/scout/source-catalog";
 import { readHuggingFaceEdition } from "@boldcap/scout/hugging-face-papers";
 import { mergeEnrichedProfile, readPersonEnrichment } from "./person-research.ts";
 import {
-  claimScoutJob, completeScoutJob, enqueueScoutJob, reserveScoutResearch, retryScoutJob, withScoutJobClaim, type ClaimedScoutJob,
+  claimScoutJob, completeScoutJob, enqueueScoutJob, releaseScoutJob, reserveScoutResearch, retryScoutJob, withScoutJobClaim, type ClaimedScoutJob,
 } from "./scout-jobs.ts";
 import { queueProfile, saveScoutResults } from "./scout-ingestion.ts";
 import { confidentScoutIdentity, contributorName, hasScoutName, scoutDisplayName, scoutPeopleLinks, scoutResearchLinks } from "./scout-people-matches.ts";
 import { collectScoutRun, resolveRun, ScoutRunError } from "./scout-run.ts";
+import { readScoutTriageDecision, scoutTriagePolicyVersion } from "./scout-triage.ts";
 
 const researchCheckpointSchema = z.union([scoutPeopleSearchSchema, exaPersonResearchSchema]);
 type Research = z.infer<typeof researchCheckpointSchema>;
@@ -23,6 +24,7 @@ type WorkerOptions = {
   collect: (source: string, option?: string) => ReturnType<typeof collectScoutRun>;
   research?: (input: AuthorResearchInput) => Promise<Research>;
   dailyResearchLimit?: number;
+  requireTriage?: boolean;
 };
 
 export function queueScoutCollection(path: string, source: string, option?: string, retryFailed = false) {
@@ -86,12 +88,17 @@ export function queueScoutBackfill(path: string, limit: number, automatic = fals
           AND NOT EXISTS (SELECT 1 FROM scout_jobs WHERE job_key = json_array('enrich', 'observation', p.signal_url, p.observation_key))
           AND (p.person_id IS NULL OR NOT EXISTS (
             SELECT 1 FROM scout_jobs WHERE job_key = json_array('enrich', 'person', p.person_id)))
+          AND NOT EXISTS (
+            SELECT 1 FROM scout_follow_up_decisions d
+            WHERE d.signal_url = p.signal_url AND d.observation_key = p.observation_key
+              AND d.policy_version = ? AND d.worth_follow_up = 0
+          )
       )
       SELECT person_id, signal_url, observation_key FROM candidates WHERE position = 1
       ORDER BY row_number() OVER (PARTITION BY source ORDER BY first_seen_at DESC, signal_url, observation_key), source
     `);
     const selected: { url: string; key: string; personId: string | null }[] = [];
-    for (const row of candidates.iterate(...pausedScoutSources)) {
+    for (const row of candidates.iterate(...pausedScoutSources, scoutTriagePolicyVersion)) {
       const personId = typeof row.person_id === "string" ? row.person_id : null;
       if (personId && readPersonEnrichment(db, version, personId)) continue;
       selected.push({ personId, url: String(row.signal_url), key: String(row.observation_key) });
@@ -141,7 +148,7 @@ function paperPerson(db: DatabaseSync, input: EnrichInput, observation: ReturnTy
   return authors.length === 1 ? String(authors[0].person_id) : undefined;
 }
 
-function researchInput(db: DatabaseSync, version: number, input: EnrichInput) {
+function cachedPersonEnrichment(db: DatabaseSync, version: number, input: EnrichInput) {
   const observation = readObservation(db, input);
   const identifiers = profileIdentifiers(observation.person, input.url);
   const owners = identifierOwners(identifiers, db.prepare(identifierOwnerQuery));
@@ -149,6 +156,16 @@ function researchInput(db: DatabaseSync, version: number, input: EnrichInput) {
   const matches = [...new Set([observation.personId, ...owners.keys(), previousAuthor].filter(Boolean))];
   const personId = matches.length === 1 && !conflictingHuggingFaceOwner(db, identifiers) ? matches[0] : undefined;
   const cached = personId && !input.refresh && !refreshDue(db, personId) ? readPersonEnrichment(db, version, personId) : undefined;
+  return { observation, personId, cached };
+}
+
+export function canLinkObservationWithoutResearch(db: DatabaseSync, version: number, url: string, observationKey: string) {
+  return Boolean(cachedPersonEnrichment(db, version, { kind: "enrich_profile", url, observationKey }).cached);
+}
+
+function researchInput(db: DatabaseSync, version: number, input: EnrichInput) {
+  const { observation, personId, cached } = cachedPersonEnrichment(db, version, input);
+  const triage = readScoutTriageDecision(db, input.url, input.observationKey);
   const profiles = personId
     ? db.prepare("SELECT kind, value FROM person_identifiers WHERE person_id = ?").all(personId)
       .flatMap(({ kind, value }) => personIdentifierUrl(String(kind), String(value)) ?? [])
@@ -169,7 +186,7 @@ function researchInput(db: DatabaseSync, version: number, input: EnrichInput) {
     sourceAffiliations: [...new Set(affiliations.flatMap(({ organizationName }) => organizationName ?? []))],
     otherObservedPeople: others.slice(0, 6),
   };
-  return { cached, clues };
+  return { cached, triage, clues };
 }
 
 function applyProfile(db: DatabaseSync, input: EnrichInput, research: Research) {
@@ -292,7 +309,7 @@ export async function backfillHuggingFaceClaims(path: string, date: string, limi
 }
 
 export async function processScoutJob(path: string, options: WorkerOptions) {
-  const job = claimScoutJob(path, !!options.research, options.dailyResearchLimit ?? 100);
+  const job = claimScoutJob(path, !!options.research, options.dailyResearchLimit ?? 100, options.requireTriage ?? false);
   if (!job) return;
   const { input } = job;
   try {
@@ -329,7 +346,15 @@ export async function processScoutJob(path: string, options: WorkerOptions) {
     } else {
       const prepared = readRadarDatabase(path, (db, version) => researchInput(db, version, input))!;
       if (prepared.cached) research = prepared.cached;
-      else if (options.research) {
+      else if (options.requireTriage && prepared.triage && !prepared.triage.worthFollowUp) {
+        const skipped = withScoutJobClaim(path, job, (db) => {
+          completeScoutJob(db, job, { outcome: "skipped_triage", reason: prepared.triage!.reason });
+          return true;
+        });
+        return { id: job.id, status: skipped ? "completed" : "lease_expired" };
+      } else if (options.requireTriage && !prepared.triage) {
+        return { id: job.id, status: releaseScoutJob(path, job, "Waiting for Scout triage.") ?? "lease_expired" };
+      } else if (options.research) {
         const reservation = reserveScoutResearch(path, job, options.dailyResearchLimit ?? 100);
         if (reservation !== "reserved") return { id: job.id, status: reservation ?? "lease_expired" };
         research = await options.research(prepared.clues);

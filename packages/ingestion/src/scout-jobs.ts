@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { readRadarDatabase, writeRadarDatabase } from "./database.ts";
+import { scoutTriagePolicyVersion } from "./scout-triage.ts";
 
 const maxAttempts = 3;
 const leaseMs = 330_000;
@@ -35,7 +36,7 @@ export function enqueueScoutJob(db: DatabaseSync, key: unknown[], input: JobInpu
   return { id: String(job.id), kind: String(job.kind), status: String(job.status) };
 }
 
-export function claimScoutJob(path: string, canResearch: boolean, dailyLimit: number): ClaimedScoutJob | undefined {
+export function claimScoutJob(path: string, canResearch: boolean, dailyLimit: number, requireTriage = false): ClaimedScoutJob | undefined {
   return writeRadarDatabase(path, (db) => {
     const now = Date.now();
     db.prepare(`
@@ -55,6 +56,15 @@ export function claimScoutJob(path: string, canResearch: boolean, dailyLimit: nu
       WHERE attempts < ? AND (
         (status = 'queued' AND available_at <= ?) OR (status = 'running' AND lease_until <= ?)
       ) AND (? OR kind = 'collect_source' OR checkpoint_json IS NOT NULL)
+      AND (
+        NOT ? OR kind = 'collect_source' OR checkpoint_json IS NOT NULL
+        OR EXISTS (
+          SELECT 1 FROM scout_follow_up_decisions d
+          WHERE d.signal_url = json_extract(input_json, '$.url')
+            AND d.observation_key = json_extract(input_json, '$.observationKey')
+            AND d.policy_version = ?
+        )
+      )
       ORDER BY CASE
         WHEN kind = 'collect_source' THEN 0
         WHEN checkpoint_json IS NOT NULL THEN 1
@@ -64,6 +74,7 @@ export function claimScoutJob(path: string, canResearch: boolean, dailyLimit: nu
         WHEN json_extract(input_json, '$.priority') = 'identified' THEN 4
         ELSE 5 END, json_extract(input_json, '$.priority') = 'identified' DESC, available_at, created_at, id LIMIT 1
     `).get(maxAttempts, now, now, Number(canResearch && used < dailyLimit),
+      Number(requireTriage), scoutTriagePolicyVersion,
       preferBackfill ? 2 : preferHistory ? 3 : 7, Date.parse(day),
       preferBackfill ? 3 : preferHistory ? 2 : 6, preferredSource ?? null);
     if (!row) return;
@@ -104,6 +115,16 @@ export function retryScoutJob(path: string, job: ClaimedScoutJob, message: strin
       UPDATE scout_jobs SET status = ?, claim_id = NULL, lease_until = NULL, error = ?, available_at = ? WHERE id = ?
     `).run(status, message, Date.now() + retryDelayMs * 2 ** (job.attempts - 1), job.id);
     return status;
+  });
+}
+
+export function releaseScoutJob(path: string, job: ClaimedScoutJob, message: string, delayMs = retryDelayMs) {
+  return withScoutJobClaim(path, job, (db) => {
+    db.prepare(`
+      UPDATE scout_jobs SET status = 'queued', attempts = MAX(0, attempts - 1), claim_id = NULL, lease_until = NULL,
+        error = ?, available_at = ? WHERE id = ?
+    `).run(message, Date.now() + delayMs, job.id);
+    return "queued";
   });
 }
 

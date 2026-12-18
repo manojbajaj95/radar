@@ -70,6 +70,7 @@ export const humanReviewFeedbackMaxLength = 1000;
 export const personSchema = z.object({
   name: text,
   aliases: z.array(text).optional(),
+  location: text.optional(),
   summary: text.optional(),
   summaryEvidence: personEvidenceSchema.optional(),
   identityEvidence: personEvidenceSchema.extend({ description: text }).optional(),
