@@ -262,7 +262,7 @@ export function personProfileFromRows(
 function peopleOrderBy(sort: PeopleSort) {
   switch (sort) {
     case "meet_first":
-      return "CASE status WHEN 'meet' THEN 0 WHEN 'watch' THEN 1 WHEN 'new' THEN 2 ELSE 3 END, created_at DESC, name COLLATE NOCASE, id";
+      return "CASE status WHEN 'must_meet' THEN 0 WHEN 'meet' THEN 1 WHEN 'watch' THEN 2 WHEN 'new' THEN 3 ELSE 4 END, created_at DESC, name COLLATE NOCASE, id";
     case "recent_signal":
       return "latest_signal_at IS NULL, latest_signal_at DESC, created_at DESC, id";
     case "signals":

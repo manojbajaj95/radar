@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 };
 
 const pageSize = 25;
-const statusOptions = (["new", "all", "meet", "watch", "pass"] as const).map((value) => ({
+const statusOptions = (["new", "all", "must_meet", "meet", "watch", "pass"] as const).map((value) => ({
   value,
   label: value === "all" ? "All" : personStatusLabels[value],
 }));

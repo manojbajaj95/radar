@@ -55,7 +55,7 @@ function ProfileDate({ value }: { value: string }) {
 }
 
 export function PersonStatusBadge({ status }: { status: PersonStatus }) {
-  return <Badge variant={status === "meet" ? "default" : "outline"}>{personStatusLabels[status]}</Badge>;
+  return <Badge variant={status === "must_meet" || status === "meet" ? "default" : "outline"}>{personStatusLabels[status]}</Badge>;
 }
 
 function publicLinks(profile: PersonProfile) {

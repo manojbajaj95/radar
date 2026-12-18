@@ -5,7 +5,7 @@ import { researchBriefSchema, type ResearchBrief } from "@boldcap/domain/researc
 import { actionLabels, founderProfileSchema, type Source } from "@/lib/review";
 import { RequestError } from "./request";
 
-const personStatusByAction = { MEET: "meet", WATCH: "watch", PASS: "pass", NEW: "new" } as const;
+const personStatusByAction = { MUST_MEET: "must_meet", MEET: "meet", WATCH: "watch", PASS: "pass", NEW: "new" } as const;
 
 export function researchReviewId(requestId: string, intake: object) {
   const hash = createHash("sha256").update(JSON.stringify({ requestId, ...intake })).digest("hex");

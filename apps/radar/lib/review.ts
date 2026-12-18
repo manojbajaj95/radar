@@ -1,10 +1,11 @@
 import { z } from "zod";
-import { savedResearchBriefSchema, reviewSourceSchema } from "@boldcap/domain/research-brief";
+import { founderReviewActions, savedResearchBriefSchema, reviewSourceSchema } from "@boldcap/domain/research-brief";
 
 export const MAX_PDF_BYTES = 4 * 1024 * 1024;
 export const MAX_INTRO_LENGTH = 8_000;
-export const actions = ["MEET", "WATCH", "PASS"] as const;
-export const actionLabels = { MEET: "Meet", WATCH: "Watch", PASS: "Pass", NEW: "New", NEEDS_RESEARCH: "Needs research" } as const;
+export const actionLabels = {
+  MUST_MEET: "Must Meet", MEET: "Meet", WATCH: "Watch", PASS: "Pass", NEW: "New", NEEDS_RESEARCH: "Needs research",
+} as const;
 
 const httpUrl = z.url({ protocol: /^https?$/ }).max(400);
 const founderSubjectSchema = z.object({
@@ -32,7 +33,7 @@ const briefSchema = z.object({
   gaps: z.array(z.string().trim().min(1).max(280)).max(5),
   founderAssessment: z.string().trim().min(1).max(600),
   opportunityContext: z.string().trim().min(1).max(600),
-  recommendation: z.enum([...actions, "NEEDS_RESEARCH"]),
+  recommendation: z.enum([...founderReviewActions, "NEEDS_RESEARCH"]),
   reason: z.string().trim().min(1).max(750),
   reasonSourceIds: z.array(z.string().max(32)).max(6),
   nextStep: z.string().trim().min(1).max(400),
@@ -83,7 +84,7 @@ export const founderProfileInputSchema = z.object({
       sourceIds,
     })).max(6),
     recommendation: z.object({
-      action: z.enum([...actions, "NEEDS_RESEARCH"]),
+      action: z.enum([...founderReviewActions, "NEEDS_RESEARCH"]),
       reason: z.string().trim().min(1).max(750),
       sourceIds,
       nextStep: z.string().trim().min(1).max(400),

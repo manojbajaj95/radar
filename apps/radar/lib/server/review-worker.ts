@@ -14,7 +14,7 @@ export function startReviewWorker() {
         try {
           await runProfileResearch(database, {
             personId: job.personId, reviewId: job.reviewId, batchLease: job.lease,
-            text: "Review only the attached existing Person. Do not create a Person. Cite public evidence for Meet, Watch or Pass. If identity is unclear, ask for clarification.",
+            text: "Review only the attached existing Person. Do not create a Person. Follow the founder-review skill and cite public evidence for the recommendation. If identity is unclear, ask for clarification.",
           }, new AbortController().signal);
         } catch {
           // Provider errors and requests for clarification require manual retry.

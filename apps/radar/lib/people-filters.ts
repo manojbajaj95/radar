@@ -21,7 +21,9 @@ export const peopleSortOptions = [
 export type PeopleSortFilter = typeof peopleSortOptions[number]["value"];
 
 export const humanReviewLabels: Record<HumanReviewStatus, string> = { needs_review: "Needs review", seen: "Seen" };
-export const personStatusLabels: Record<PersonStatus, string> = { new: "New", watch: "Watch", meet: "Meet", pass: "Pass" };
+export const personStatusLabels: Record<PersonStatus, string> = {
+  new: "New", must_meet: "Must Meet", meet: "Meet", watch: "Watch", pass: "Pass",
+};
 
 export type PeopleFilterSelection = {
   tags?: Tags;

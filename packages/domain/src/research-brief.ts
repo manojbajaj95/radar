@@ -4,12 +4,14 @@ const line = z.string().trim().min(1).max(1_000);
 const sourceIds = z.array(z.string().max(64)).max(5);
 const finding = z.object({ observation: line, read: line, sourceIds: sourceIds.min(1) });
 
+export const founderReviewActions = ["MUST_MEET", "MEET", "WATCH", "PASS"] as const;
+
 export const researchBriefSchema = z.object({
   profileSummary: z.array(z.object({ text: line, sourceIds: sourceIds.min(1) })).max(4),
   strengths: z.array(finding).max(4),
   nextQuestions: z.array(line).max(2),
   recommendation: z.object({
-    action: z.enum(["MEET", "WATCH", "PASS", "NEW"]),
+    action: z.enum([...founderReviewActions, "NEW"]),
     reason: line,
     sourceIds,
     revisitTrigger: line.nullable(),

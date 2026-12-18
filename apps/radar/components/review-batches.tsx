@@ -138,7 +138,7 @@ export function ReviewBatches({ ids, total, filters, children }: {
       <Dialog open={!!preview} onOpenChange={open => { if (!open && !busy) { setPreview(undefined); setError(""); } }}>
         <DialogContent closeLabel="Close review preview" className="max-w-md space-y-4 p-6 text-sm">
           <DialogTitle className="pr-10 font-heading text-2xl">{preview?.count} of {size} eligible</DialogTitle>
-          <DialogDescription>Founders must be New and have a LinkedIn, GitHub, ORCID or Hugging Face profile. Radar skips saved reviews, human stage decisions and active jobs. AI can set Meet, Watch or Pass. Human review status stays unchanged.</DialogDescription>
+          <DialogDescription>Founders must be New and have a LinkedIn, GitHub, ORCID or Hugging Face profile. Radar skips saved reviews, human stage decisions and active jobs. AI can set Must Meet, Meet, Watch or Pass. Human review status stays unchanged.</DialogDescription>
           {!!preview?.count && <>
             <label className="flex items-center justify-between gap-3">Founders to review
               <input className="w-24 rounded-md border bg-background px-2 py-1" type="number" min={1} max={preview.count}

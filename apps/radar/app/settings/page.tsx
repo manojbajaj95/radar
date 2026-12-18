@@ -41,7 +41,7 @@ export default async function Settings() {
           <ClipboardCheck aria-hidden="true" className="size-5 shrink-0 text-primary" />
           <div className="min-w-0 flex-1">
             <h2 className="font-heading text-xl">Evaluation rubrics</h2>
-            <p className="mt-1 text-sm text-muted-foreground">Inspect the Founder review skill and Meet, Watch, and Pass criteria used by Radar.</p>
+            <p className="mt-1 text-sm text-muted-foreground">Read the founder-review skill and the criteria for Must Meet, Meet, Watch and Pass.</p>
           </div>
           <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-primary" />
         </Link>
